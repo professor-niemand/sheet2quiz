@@ -4,7 +4,8 @@
 // line and a row with a missing answer, because real spreadsheets look like that.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow } from "../web/js/engine.js";
+import { normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow,
+  findCards, filterValues, valueLabel, guessColumns, questionCount } from "../web/js/engine.js";
 
 const grid = [
   ["Country", "Capital", "Continent", ""],
@@ -106,4 +107,92 @@ test("selectCards: no filters, or a filter without values, means no filtering", 
 
 test("selectCards: filters that exclude everything give an empty quiz", () => {
   assert.deepEqual(selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: ["Africa"] }, { col: 3, values: ["x"] }] }), []);
+});
+
+// ---------- Fair options (2, 29) ----------
+
+/** All options offered over many random questions about one card, as one Set. */
+const optionsSeen = (table, rowIdx, opts) => {
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) for (const o of buildQuestion(table, rowIdx, opts).options) seen.add(o);
+  return seen;
+};
+
+test("buildQuestion never offers another right answer to the same question", () => {
+  const t = normalizeTable([["Language", "Country"], ["Spanish", "Spain"], ["spanish", "Peru"], ["Spanish ", "Chile"], ["French", "France"], ["Thai", "Thailand"]]);
+  assert.deepEqual([...optionsSeen(t, 0, { qCol: 0, aCol: 1 })].sort(), ["France", "Spain", "Thailand"]);
+});
+
+test("buildQuestion finds the few fair wrong options in a big column", () => {
+  // 500 right answers to "many" and only two wrong ones: random sampling alone would miss them.
+  const rows = Array.from({ length: 500 }, (_, i) => ["many", `right ${i}`]);
+  const t = normalizeTable([["Q", "A"], ...rows, ["x", "wrong 1"], ["y", "wrong 2"]]);
+  for (let i = 0; i < 20; i++) assert.deepEqual(buildQuestion(t, 0, { qCol: 0, aCol: 1 }).options.sort(), ["right 0", "wrong 1", "wrong 2"]);
+});
+
+test("findCards skips cards that cannot have two options, and says so", () => {
+  const same = normalizeTable([["Q", "A"], ["1", "yes"], ["2", "YES"]]);
+  assert.deepEqual(findCards(same, { qCol: 0, aCol: 1 }), { ids: [], complete: 2, matching: 2 });
+  assert.deepEqual(selectCards(same, { qCol: 0, aCol: 1, count: 10 }), []);
+  // Every answer in the column is right for "a", so only "b" can be asked.
+  const mixed = normalizeTable([["Q", "A"], ["a", "1"], ["a", "2"], ["b", "1"]]);
+  assert.deepEqual(findCards(mixed, { qCol: 0, aCol: 1 }).ids, [2]);
+});
+
+test("findCards tells empty cells and filters apart", () => {
+  const blank = normalizeTable([["Q", "A", "T"], ["1", "", "x"], ["", "2", "x"]]);
+  assert.deepEqual(findCards(blank, { qCol: 0, aCol: 1 }), { ids: [], complete: 0, matching: 0 });
+  assert.deepEqual(findCards(lib, { qCol: 0, aCol: 1, filters: [{ col: 2, values: ["Africa"] }] }), { ids: [], complete: 4, matching: 0 });
+});
+
+// ---------- Repeated cards (27) ----------
+
+test("identical cards are asked once, different answers are kept", () => {
+  const t = normalizeTable([["Q", "A", "T"], ["dog", "Hund", "x"], ["Dog ", "hund", "y"], ["dog", "Köter", "x"], ["cat", "Katze", "x"]]);
+  assert.deepEqual(findCards(t, { qCol: 0, aCol: 1 }).ids, [0, 2, 3]);
+  assert.equal(selectCards(t, { qCol: 0, aCol: 1, count: 10 }).length, 3);
+  // A copy that passes the filter is still asked when the first one does not.
+  assert.deepEqual(findCards(t, { qCol: 0, aCol: 1, filters: [{ col: 2, values: ["y"] }] }).ids, [1]);
+});
+
+// ---------- Setup defaults (23, 24, 25) ----------
+
+test("guessColumns finds common names in any letter case", () => {
+  assert.deepEqual(guessColumns(["Topic", "QUESTION", "Answer"]), { qCol: 1, aCol: 2 });
+  assert.deepEqual(guessColumns(["Meaning", "Word"]), { qCol: 1, aCol: 0 });
+  assert.deepEqual(guessColumns(["Id", " front ", "Back"]), { qCol: 1, aCol: 2 });
+});
+
+test("guessColumns keeps first and second otherwise, and never one column twice", () => {
+  assert.deepEqual(guessColumns(["Country", "Capital", "Question number"]), { qCol: 0, aCol: 1 });
+  assert.deepEqual(guessColumns(["Topic", "Term", "Notes"]), { qCol: 1, aCol: 2 });
+  assert.deepEqual(guessColumns(["Topic", "Term"]), { qCol: 1, aCol: 0 });
+  assert.deepEqual(guessColumns(["Answer", "Clue"]), { qCol: 1, aCol: 0 });
+  assert.deepEqual(guessColumns(["Only"]), { qCol: 0, aCol: 0 });
+});
+
+test("questionCount falls back to the last valid number", () => {
+  assert.equal(questionCount("25", 10), 25);
+  assert.equal(questionCount("2.9", 10), 2);
+  for (const bad of ["", " ", "0", "-3", "abc", "Infinity", undefined, null]) assert.equal(questionCount(bad, 10), 10);
+});
+
+// ---------- Blank cells in filters (26) ----------
+
+test("filterValues adds a blank only when the column has blank cells", () => {
+  assert.deepEqual(filterValues(lib, 1), ["Paris", "Tokyo", "Lima", "Madrid", ""]);
+  assert.deepEqual(filterValues(lib, 2), columnValues(lib, 2));
+  assert.equal(columnValues(lib, 1).includes(""), false, "a blank is never an answer option");
+});
+
+test("valueLabel names a blank after its column", () => {
+  assert.equal(valueLabel("Topic", ""), "No Topic");
+  assert.equal(valueLabel("Topic", "Algebra"), "Algebra");
+});
+
+test("a blank filter value matches blank cells; older filters without it do not", () => {
+  const ids = (values) => findCards(lib, { qCol: 0, aCol: 1, filters: [{ col: 3, values }] }).ids;
+  assert.deepEqual(ids([""]), [1, 2, 3]);
+  assert.deepEqual(ids(["x"]), [0]);
+  assert.deepEqual(ids(["x", ""]), [0, 1, 2, 3]);
 });

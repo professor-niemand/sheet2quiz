@@ -4,7 +4,8 @@
 // Covers: import (CSV and XLSX), home actions and hints, several filters that must all match,
 // choosing which columns show after an answer (and remembering all of it), the quiz, the Exit
 // button, results, history, the theme button, loading again while offline, empty cells being
-// left off the card, bad and good backups, failed saves, and deleting a library.
+// left off the card, guessed columns, the remembered question count, blank cells in filters, fair
+// options, repeated cards, one saved result per quiz, bad and good backups, failed saves, and deleting a library.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -184,6 +185,71 @@ try {
     assert.ok(values.every((v) => v.trim() !== ""), `${q}: no empty value on the card`);
     assert.ok(q === "hello" ? labels.includes("Example") && !labels.includes("Notes") : labels.includes("Notes") && !labels.includes("Example"), `${q}: the empty column is skipped`);
     await page.locator("#nextBtn").click();
+  }
+
+  // ----- Setup guesses columns by name, remembers the wanted count, and can filter on blank cells -----
+  /** Import a CSV given as text and open its setup screen. */
+  const studyCsv = async (name, text) => {
+    await page.locator("#brand").click();
+    await page.getByRole("heading", { name: "Your libraries" }).waitFor();
+    await page.setInputFiles("input[type=file][accept*=csv]", { name: name + ".csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+    await page.locator("ul.cards > li", { hasText: name }).getByRole("button", { name: "Study" }).click();
+    await page.waitForSelector("#count");
+  };
+  const count = () => page.locator("#count").inputValue();
+  /** Type a question count and leave the box. */
+  const setCount = async (text) => { await page.fill("#count", text); await page.locator("#count").blur(); };
+
+  // Row 5 repeats row 1. "Spanish" has two right answers. Two rows have no topic.
+  await studyCsv("phase-two", "Topic,QUESTION,Answer\nA,Spanish,Spain\nA,Spanish,Peru\n,French,France\n,Thai,Thailand\nA,spanish,spain\n");
+  assert.equal(await page.locator("#qCol").inputValue(), "1", "question column found by name");
+  assert.equal(await page.locator("#aCol").inputValue(), "2", "answer column found by name");
+  assert.match(await available(), /^4 cards match/, "the repeated card counts once");
+  assert.equal(await count(), "4", "10 wanted, 4 available");
+  await setCount("3");
+  await setCount("");
+  assert.equal(await count(), "3", "an empty count goes back to the last valid number");
+  await btn("Add filter").click();
+  assert.equal(await filter(0).locator(".filter-col").inputValue(), "0", "filter suggests Topic");
+  assert.match(await available(), /^4 cards match/, "blank topics are ticked at first");
+  await keepOnly(0, ["No Topic"]);
+  assert.match(await available(), /^2 cards match/, "only the cards without a topic");
+  assert.equal(await count(), "2", "never more than the cards available");
+  await filter(0).locator(".chip", { hasText: /^A$/ }).locator("input").check();
+  assert.equal(await count(), "3", "back to the number asked for");
+  await setCount("4");
+
+  // ----- Fair options, and a double tap on "See results" saves one result -----
+  await btn("Start quiz").click();
+  for (let n = 0; n < 4; n++) {
+    await page.waitForSelector(".option");
+    const q = await page.locator(".question").innerText();
+    const options = await page.locator(".option").allInnerTexts();
+    if (q === "Spanish") assert.ok(!(options.includes("Spain") && options.includes("Peru")), "only one right answer offered: " + options);
+    await page.locator(".option").first().click();
+    // Two clicks in the same moment, before the first one has finished saving.
+    if (n === 3) await page.evaluate(() => { const b = document.getElementById("nextBtn"); b.click(); b.click(); });
+    else await page.locator("#nextBtn").click();
+  }
+  await page.waitForSelector(".score");
+  await btn("History").click();
+  await page.waitForSelector("li.session");
+  assert.equal(await page.locator("li.session").count(), 1, "one result saved");
+  assert.match(await page.locator("li.session").innerText(), /Topic \((A, No Topic|No Topic, A)\)/, "history names the blank value");
+
+  // ----- Nothing to ask: the setup screen says why -----
+  await studyCsv("one-answer", "Q,A\n1,yes\n2,yes\n");
+  assert.match(await available(), /no wrong answer to offer/);
+  await btn("Start quiz").click();
+  assert.equal(await page.locator(".option").count(), 0, "no quiz with a single option");
+
+  // Remove both libraries again so the counts below stay the same.
+  await page.locator("#brand").click();
+  for (const name of ["phase-two", "one-answer"]) {
+    const row = page.locator("ul.cards > li", { hasText: name });
+    page.once("dialog", (d) => d.accept());
+    await row.getByRole("button", { name: /^Delete/ }).click();
+    await row.waitFor({ state: "detached" });
   }
 
   // ----- Restore: a bad file changes nothing, also when only its second library is bad -----

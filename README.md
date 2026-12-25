@@ -8,9 +8,9 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 
 - Import `.csv`, `.tsv` or `.xlsx` (first row = column names, any number of columns).
 - Per quiz, choose which column is the **question** and which is the **answer**.
-- Optional **filters on one or several columns**: pick a column, tick the values to include, and add more filters for other columns. A card is used only if it matches every filter (for example Continent is Europe or Asia, and Language is Spanish). The setup screen shows how many cards match.
+- Optional **filters on one or several columns**: pick a column, tick the values to include, and add more filters for other columns. A card is used only if it matches every filter (for example Continent is Europe or Asia, and Language is Spanish). Blank cells can be ticked too, as "No <column>". The setup screen shows how many cards match.
 - Choose how many questions you want up front.
-- Multiple choice: wrong options are drawn from other answers in the same column.
+- Multiple choice: wrong options are drawn from other answers in the same column, but never one that is also right for the same question elsewhere in the sheet. Identical cards are asked once per quiz.
 - After each answer you see the card with the columns you chose (all by default), after right and wrong answers alike. Empty cells are left off the card. You pick the columns on the setup screen before each quiz; the choice is remembered per library and can be changed any time before you start. The question and answer columns are always shown. Right and wrong are marked with text as well as colour.
 - An **Exit** button in the top bar is always visible during a quiz. It leaves at once, with no question asked, and saves nothing.
 - End-of-quiz score, a "Retry missed" round, and **history per library by date** with a trend line.
@@ -36,7 +36,7 @@ Country,Capital,Continent,Language,Fun fact
 France,Paris,Europe,French,The Eiffel Tower was built for the 1889 World's Fair
 ```
 
-Notes: XLSX imports use the first sheet only. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Multiple choice needs at least 2 distinct values in the answer column.
+Notes: XLSX imports use the first sheet only. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Multiple choice needs at least 2 distinct values in the answer column; cards without a possible wrong option are skipped.
 
 ## Size limits
 

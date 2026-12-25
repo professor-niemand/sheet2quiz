@@ -1,7 +1,7 @@
 /**
  * views/quiz.js: asks the questions one at a time.
  *
- * For each card: show the question, four options (one right), and after the user picks
+ * For each card: show the question, two to four options (one right), and after the user picks
  * one, mark right and wrong with text as well as colour and show the card with the
  * columns chosen on the setup screen. The settings cannot change during a quiz.
  *
@@ -22,6 +22,7 @@ import { buildQuestion, isCorrect, summarise } from "../engine.js";
 function quiz(lib, opts, ids) {
   const answers = []; // [{ rowIdx, picked, ok }] filled in as the user answers
   let i = 0;          // position of the current question in `ids`
+  let finished = false; // true once the results are being saved
 
   /** Show question number i, or finish when there are no more. */
   const next = () => {
@@ -75,6 +76,9 @@ function quiz(lib, opts, ids) {
 
   /** Save the finished quiz as a session and open the results, also when saving fails. */
   const finish = async () => {
+    // "See results" stays on screen while saving, so a double tap would save the quiz twice.
+    if (finished) return;
+    finished = true;
     const s = summarise(answers);
     const session = {
       id: db.uid(), libraryId: lib.id, date: Date.now(),

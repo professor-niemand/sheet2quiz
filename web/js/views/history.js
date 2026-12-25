@@ -11,6 +11,7 @@ import { h, svgEl, mount, fmtDate, plural } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
+import { valueLabel } from "../engine.js";
 
 const TREND_POINTS = 30; // how many of the latest quizzes the trend line covers
 
@@ -38,7 +39,7 @@ function trend(oldestFirst) {
  */
 function filterText(session) {
   const list = session.filters ?? (session.filter ? [session.filter] : []);
-  return list.length ? ` Filters: ${list.map((f) => `${f.col} (${f.values.join(", ")})`).join("; ")}.` : "";
+  return list.length ? ` Filters: ${list.map((f) => `${f.col} (${f.values.map((v) => valueLabel(f.col, v)).join(", ")})`).join("; ")}.` : "";
 }
 
 async function history(lib) {

@@ -8,7 +8,10 @@
  *
  * Filters: each filter is a column plus the values of that column to keep. A card is used
  * only if it passes EVERY filter ("match all"). Example: Continent = Europe or Asia, AND
- * Language = Spanish. A column can be used by one filter only.
+ * Language = Spanish. A column can be used by one filter only. Blank cells can be ticked too,
+ * as "No <column>".
+ *
+ * The first time, the question and answer columns are a guess from the headings.
  *
  * Every choice is remembered per library (localStorage key "last:<library id>") and is
  * pre-filled next time, but can be changed before every quiz. It cannot change mid-quiz.
@@ -18,8 +21,9 @@
 import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, register } from "../router.js";
-import { selectCards, columnValues, columnsToShow } from "../engine.js";
+import { findCards, selectCards, columnValues, filterValues, valueLabel, guessColumns, questionCount, columnsToShow } from "../engine.js";
 
+const DEFAULT_COUNT = 10;     // number of questions until the user chooses another
 const MAX_FILTER_VALUES = 60; // a filter column with more distinct values is too long to tick through
 
 /** Read this library's remembered choices ({} if none or unreadable). */
@@ -35,13 +39,14 @@ function selectField(id, label, options, value) {
 
 /**
  * Build one filter object for column `col`.
- *   values  the distinct values of that column, or null when there are too many to list
+ *   values  the distinct values of that column ("" for blank cells), or null when there are
+ *           too many to list
  *   picked  the ticked values (a Set). Starts with `pickedValues` if given and still valid,
  *           otherwise with every value ticked.
  */
 function makeFilter(lib, col, pickedValues) {
-  const all = columnValues(lib, col);
-  if (all.length > MAX_FILTER_VALUES) return { col, values: null, picked: new Set() };
+  if (columnValues(lib, col).length > MAX_FILTER_VALUES) return { col, values: null, picked: new Set() };
+  const all = filterValues(lib, col);
   const keep = Array.isArray(pickedValues) ? pickedValues.filter((v) => all.includes(v)) : [];
   return { col, values: all, picked: new Set(keep.length ? keep : all) };
 }
@@ -63,11 +68,21 @@ function restoreFilters(lib, last) {
   return out;
 }
 
+/** Why these settings leave nothing to ask, in words for the user. `found` comes from findCards(). */
+function whyNothing(lib, qCol, aCol, found) {
+  if (lib.headers.length < 2) return "This library has only one column. A quiz needs two: one for the question and one for the answer.";
+  if (qCol === aCol) return "Choose two different columns for the question and the answer.";
+  if (!found.complete) return "No cards to ask. No row has both a question and an answer in these columns.";
+  if (!found.matching) return "No cards match. Every filter must match.";
+  return `${plural(found.matching, "card")} found, but there is no wrong answer to offer: every answer in "${lib.headers[aCol]}" is right for the same question. Choose another question or answer column.`;
+}
+
 /** Render the setup screen for one library. */
 function setup(lib) {
   const nCols = lib.headers.length;
   const colOpts = lib.headers.map((t, i) => [i, t]);
   const last = loadLast(lib.id);
+  const guess = guessColumns(lib.headers); // used only where nothing was saved
   const $ = (id) => document.getElementById(id);
 
   // ----- Section "Cards": filters and question count -----
@@ -75,18 +90,34 @@ function setup(lib) {
   const filterList = h("div", { class: "filters" });            // one block per filter
   const filterHint = h("p", { class: "hint" });
   const addBtn = h("button", { type: "button", class: "quiet", onclick: () => addFilter() }, "Add filter");
-  const countInput = h("input", { id: "count", type: "number", min: 1, max: lib.rows.length, value: Math.min(last.count || 10, lib.rows.length) });
+  const countInput = h("input", { id: "count", type: "number", min: 1 }); // filled by updateAvailable()
   const available = h("p", { class: "hint", "aria-live": "polite" }); // "N cards match these settings."
 
   /** The filters that will actually be applied: [{ col, values }]. Filters on too-long columns are skipped. */
   const activeFilters = () => filters.filter((f) => f.values).map((f) => ({ col: f.col, values: [...f.picked] }));
 
-  /** Show how many cards match the current settings, and cap the question count at that number. */
+  // `wanted` is the number the user asked for. The box shows fewer when fewer cards match, and
+  // goes back to `wanted` when more match again. `shownCount` is what we last put in the box.
+  let wanted = questionCount(last.count, DEFAULT_COUNT);
+  let shownCount = "";
+
+  /**
+   * Take over a number the user typed. An empty or invalid box keeps the last valid number.
+   * A box we filled ourselves is ignored: its number may be lower than what the user asked for.
+   */
+  const readCount = () => {
+    if (countInput.value !== shownCount) wanted = questionCount(countInput.value, wanted);
+  };
+
+  /** Show how many cards can be asked with the current settings (or why none), and the question count. */
   const updateAvailable = () => {
-    const n = selectCards(lib, { qCol: Number($("qCol").value), aCol: Number($("aCol").value), count: Infinity, filters: activeFilters() }).length;
-    available.textContent = n ? `${plural(n, "card")} match these settings.` : "No cards match. Rows need both a question and an answer, and every filter must match.";
-    countInput.max = Math.max(1, n);
-    if (Number(countInput.value) > n && n > 0) countInput.value = n;
+    const qCol = Number($("qCol").value), aCol = Number($("aCol").value);
+    const found = findCards(lib, { qCol, aCol, filters: activeFilters() });
+    const n = qCol === aCol ? 0 : found.ids.length;
+    available.textContent = n ? `${plural(n, "card")} match these settings.` : whyNothing(lib, qCol, aCol, found);
+    countInput.max = n || wanted;
+    shownCount = String(n ? Math.min(wanted, n) : wanted);
+    countInput.value = shownCount;
   };
 
   /**
@@ -126,7 +157,7 @@ function setup(lib) {
       const chips = f.values
         ? h("div", { class: "values" }, f.values.map((v) => h("label", { class: "chip" },
             h("input", { type: "checkbox", value: v, ...(f.picked.has(v) ? { checked: true } : {}),
-              onchange: (e) => { if (e.target.checked) f.picked.add(v); else f.picked.delete(v); updateAvailable(); } }), v)))
+              onchange: (e) => { if (e.target.checked) f.picked.add(v); else f.picked.delete(v); updateAvailable(); } }), valueLabel(lib.headers[f.col], v))))
         : h("p", { class: "muted" }, "This column has too many different values to filter on. Choose another column.");
       return h("div", { class: "filter" }, h("div", { class: "filter-head" }, colSelect, removeBtn), chips);
     }));
@@ -169,18 +200,18 @@ function setup(lib) {
   /** Validate, remember the choices and open the quiz. */
   const start = () => {
     const qCol = Number($("qCol").value), aCol = Number($("aCol").value);
-    if (qCol === aCol) return toast("Choose two different columns for the question and the answer.");
+    if (qCol === aCol) return toast(whyNothing(lib, qCol, aCol));
     for (const f of filters) {
       const name = lib.headers[f.col];
       if (!f.values) return toast(`The filter on "${name}" has too many values. Choose another column or remove it.`);
       if (f.picked.size === 0) return toast(`Tick at least one value for "${name}", or remove that filter.`);
     }
     const active = activeFilters();
-    const count = Math.max(1, Number(countInput.value) || 1);
-    const ids = selectCards(lib, { qCol, aCol, count, filters: active });
-    if (!ids.length) return toast("No cards match. Rows need both a question and an answer, and every filter must match.");
+    readCount(); // on some phones a tap on Start does not leave the box first, so "change" has not fired
+    const ids = selectCards(lib, { qCol, aCol, count: wanted, filters: active });
+    if (!ids.length) return toast(whyNothing(lib, qCol, aCol, findCards(lib, { qCol, aCol, filters: active })));
     try {
-      localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count, filters: active, show: [...shown] }));
+      localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count: wanted, filters: active, show: [...shown] }));
     } catch { toast("These choices could not be saved for next time."); } // the quiz itself still works
     go("quiz", lib, { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids);
   };
@@ -191,8 +222,8 @@ function setup(lib) {
     h("p", { class: "muted" }, `${plural(lib.rows.length, "card")}, ${plural(nCols, "column")}`),
     h("section", { class: "panel" },
       h("h2", {}, "Question and answer"),
-      selectField("qCol", "Question column (what you are asked)", colOpts, last.qCol ?? 0),
-      selectField("aCol", "Answer column (what you choose from)", colOpts, last.aCol ?? Math.min(1, nCols - 1))),
+      selectField("qCol", "Question column (what you are asked)", colOpts, last.qCol ?? guess.qCol),
+      selectField("aCol", "Answer column (what you choose from)", colOpts, last.aCol ?? guess.aCol)),
     h("section", { class: "panel" },
       h("h2", {}, "Cards"),
       filterList,
@@ -207,7 +238,7 @@ function setup(lib) {
 
   // Wire up changes after the elements are in the page (they are looked up by id).
   for (const id of ["qCol", "aCol"]) $(id).addEventListener("change", () => { renderShow(); updateAvailable(); });
-  countInput.addEventListener("change", updateAvailable);
+  countInput.addEventListener("change", () => { readCount(); updateAvailable(); });
   renderFilters();
   renderShow();
   updateAvailable();
