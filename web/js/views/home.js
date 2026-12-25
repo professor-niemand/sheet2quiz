@@ -7,6 +7,7 @@
  *        Back up         save all libraries and history to one file
  *        Restore         load such a file again
  *   2. whether the browser has promised not to clear the app's data
+ *   Above these, after an import with problems: what to check, until the user closes it
  *   3. the list of imported libraries (Study, History, Delete), or a short how-it-works
  *      guide when there are none yet
  *
@@ -24,6 +25,20 @@ const STORAGE_TEXT = {
   unprotected: "Your browser may clear this data if the device runs low on space. Back up regularly to keep your history safe.",
   unknown: "Back up regularly to keep your libraries and history safe.",
 };
+
+// What to check after an import: library id -> { name, warnings }. Kept here, not in the
+// screen, so a message survives redraws and moving between screens until it is closed.
+const notices = new Map();
+
+/** The message listing one import's warnings, with a button that closes it. */
+function notice(id, { name, warnings }) {
+  const box = h("div", { class: "panel notice", role: "status" },
+    h("h2", {}, `Check "${name}"`),
+    h("ul", {}, warnings.map((w) => h("li", {}, w))),
+    h("button", { type: "button", "aria-label": `Close the message about ${name}`,
+      onclick: () => { notices.delete(id); box.remove(); } }, "Close"));
+  return box;
+}
 
 /**
  * One row of the actions panel: icon, bold title, and a hint line under it.
@@ -57,6 +72,7 @@ async function backUp() {
 async function removeLibrary(lib) {
   if (!confirm(`Delete "${lib.name}" and its history? This cannot be undone. Back up first if you are unsure.`)) return;
   try { await db.deleteLibrary(lib.id); } catch { return toast(`"${lib.name}" could not be deleted. Nothing was changed.`); }
+  notices.delete(lib.id);
   home();
 }
 
@@ -72,9 +88,10 @@ async function home() {
     if (!f) return;
     e.target.value = ""; // so choosing the same file again after an error works
     try {
-      const { headers, rows } = await parseFile(f);
+      const [{ headers, rows, warnings }] = (await parseFile(f)).sheets; // the first sheet
       const lib = { id: db.uid(), name: f.name.replace(/\.[^.]+$/, ""), headers, rows, createdAt: Date.now() };
       await db.saveLibrary(lib);
+      if (warnings.length) notices.set(lib.id, { name: lib.name, warnings });
       await db.protectStorage(); // a good moment to ask: the user now has something worth keeping
       toast(`Imported ${lib.name}: ${plural(rows.length, "card")}`);
       home();
@@ -123,6 +140,7 @@ async function home() {
   mount(
     h("h1", {}, "Your libraries"),
     h("p", { class: "lead" }, "Turn a spreadsheet into a quiz. Everything stays on this device."),
+    [...notices].map(([id, n]) => notice(id, n)),
     h("section", { "aria-label": "Files" },
       h("div", { class: "actions" },
         actionRow("upload", "Import library", "Add a CSV or XLSX spreadsheet as a new library.", () => importInput.click(), true),

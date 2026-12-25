@@ -8,7 +8,7 @@
  * FILES below, and bump VERSION whenever any cached file changes. Otherwise users keep
  * seeing the old version. Old caches are deleted automatically on activate.
  */
-const VERSION = "v9";
+const VERSION = "v10";
 const CACHE = "sheet2quiz-" + VERSION;
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest", "./css/style.css",

@@ -5,7 +5,8 @@
 // choosing which columns show after an answer (and remembering all of it), the quiz, the Exit
 // button, results, history, the theme button, loading again while offline, empty cells being
 // left off the card, guessed columns, the remembered question count, blank cells in filters, fair
-// options, repeated cards, one saved result per quiz, bad and good backups, failed saves, and deleting a library.
+// options, repeated cards, one saved result per quiz, bad and good backups, failed saves, deleting a library,
+// and import warnings, Windows-1252 files and line breaks inside cells.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -310,6 +311,31 @@ try {
   await oldRow.waitFor({ state: "detached" });
   assert.equal(await libCount(), 3, "only that library is deleted");
   assert.equal(await remembered(), null, "its settings are gone");
+
+  // ----- Reading files: Windows-1252, warnings that stay until closed, line breaks on the card -----
+  // Row 3 has no price and is one cell short. é and £ are single Windows-1252 bytes.
+  const messy = Buffer.from('Item,Price\n"caf\xE9\nau lait",\xA33\ntea\nbun,\xA31\n', "latin1");
+  await page.setInputFiles("input[type=file][accept*=csv]", { name: "messy.csv", mimeType: "text/csv", buffer: messy });
+  const warning = page.locator(".notice");
+  await warning.waitFor();
+  assert.match(await warning.innerText(), /fewer cells than the headings \(first: row 3\)/);
+  assert.match(await warning.innerText(), /likely answer column/);
+  await page.waitForTimeout(4000); // longer than a toast lasts
+  assert.ok(await warning.isVisible(), "the warning stays");
+  await page.locator("ul.cards > li", { hasText: "messy" }).getByRole("button", { name: "Study" }).click();
+  await page.fill("#count", "2");
+  await btn("Start quiz").click();
+  for (let n = 0; n < 2; n++) {
+    await page.waitForSelector(".option");
+    const isCafe = (await page.locator(".question").innerText()).includes("au lait");
+    await page.locator(".option", { hasText: isCafe ? "£3" : "£1" }).click();
+    if (isCafe) assert.equal(await page.locator(".flashcard .is-question td").innerText(), "café\nau lait", "line break kept on the card");
+    await page.locator("#nextBtn").click();
+  }
+  await page.waitForSelector(".score");
+  await goHome();
+  await warning.getByRole("button", { name: /^Close/ }).click();
+  await warning.waitFor({ state: "detached" });
 
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), [], "no console errors");
   console.log("E2E OK");

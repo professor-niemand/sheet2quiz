@@ -36,29 +36,64 @@ export function shuffle(arr, rng = Math.random) {
 }
 
 /**
- * Turn a raw 2D grid (first row = column names) into a library table.
- * Copes with real-world spreadsheets: blank lines are dropped, short rows are padded,
- * blank headings become "Column N" and repeated headings become "Name (2)".
- * Throws a readable Error when there is nothing usable to import.
+ * Turn a raw 2D grid (first row = column names) into a library table { headers, rows, warnings }.
+ * Copes with real-world spreadsheets: blank lines are dropped, short rows are padded, blank
+ * headings become "Column N", repeated headings become "Name (2)", "Name (3)", and a column
+ * with neither a heading nor data is dropped. `warnings` lists, in plain words, what the user
+ * should check. Throws a readable Error when there is nothing usable to import.
  */
 export function normalizeTable(grid) {
-  const rows2d = (grid || []).filter((r) => r.some((c) => norm(c) !== ""));
-  if (rows2d.length < 2) throw new Error("The file needs a row of column names and at least one row of data.");
+  // Row numbers are taken before blank lines are dropped, so warnings match the spreadsheet.
+  const filled = (grid || []).map((cells, i) => ({ cells, line: i + 1 })).filter((r) => r.cells.some((c) => norm(c) !== ""));
+  if (filled.length < 2) throw new Error("The file needs a row of column names and at least one row of data.");
+  const [head, ...body] = filled;
 
   // Widest row decides the column count. A loop is used instead of Math.max(...rows):
   // spreading 100k+ items overflows the call stack.
   let width = 0;
-  for (const r of rows2d) if (r.length > width) width = r.length;
+  const hasData = [];
+  for (const { cells } of filled) if (cells.length > width) width = cells.length;
+  for (const { cells } of body) cells.forEach((c, i) => { if (norm(c) !== "") hasData[i] = true; });
+  const kept = Array.from({ length: width }, (_, i) => i).filter((i) => norm(head.cells[i]) !== "" || hasData[i]);
 
-  const seen = new Map(); // heading -> how many times we have used it
-  const headers = Array.from({ length: width }, (_, i) => {
-    const h = norm(rows2d[0][i]) || `Column ${i + 1}`;
-    const n = (seen.get(h) || 0) + 1;
-    seen.set(h, n);
-    return n > 1 ? `${h} (${n})` : h;
-  });
-  const rows = rows2d.slice(1).map((r) => headers.map((_, i) => norm(r[i])));
-  return { headers, rows };
+  const used = new Set();
+  const headers = kept.map((i) => uniqueName(norm(head.cells[i]) || `Column ${i + 1}`, used));
+  const rows = body.map((r) => kept.map((i) => norm(r.cells[i])));
+  return { headers, rows, warnings: tableWarnings(head, body, headers, rows) };
+}
+
+/** `name`, or "name (2)", "name (3)"... if it is taken. Adds the result to `used`. */
+function uniqueName(name, used) {
+  let unique = name;
+  for (let n = 2; used.has(unique); n++) unique = `${name} (${n})`;
+  used.add(unique);
+  return unique;
+}
+
+/** "2 rows have X (first: row 4)." for the spreadsheet row numbers in `lines`, or null if none. */
+function rowWarning(lines, one, many) {
+  if (!lines.length) return null;
+  return `${lines.length} ${lines.length === 1 ? `row ${one}` : `rows ${many}`} (first: row ${lines[0]}).`;
+}
+
+/** Warnings about rows that do not fit the headings, or have nothing to answer with. */
+function tableWarnings(head, body, headers, rows) {
+  // Empty cells after the last heading are only padding (Excel writes trailing commas).
+  let named = head.cells.length;
+  while (named > 0 && norm(head.cells[named - 1]) === "") named--;
+  const fewer = body.filter((r) => r.cells.length < named).map((r) => r.line);
+  const more = body.filter((r) => r.cells.some((c, i) => i >= named && norm(c) !== "")).map((r) => r.line);
+
+  // No answer column is chosen yet, so check the one the setup screen will pre-pick.
+  const { aCol } = guessColumns(headers);
+  const unanswered = headers.length > 1 ? body.filter((_, i) => rows[i][aCol] === "").map((r) => r.line) : [];
+  const column = `nothing in "${headers[aCol]}", the likely answer column`;
+
+  return [
+    rowWarning(fewer, "has fewer cells than the headings", "have fewer cells than the headings"),
+    rowWarning(more, "has more cells than the headings", "have more cells than the headings"),
+    rowWarning(unanswered, `has ${column}`, `have ${column}`),
+  ].filter(Boolean);
 }
 
 // ---------- Setup defaults ----------

@@ -196,3 +196,36 @@ test("a blank filter value matches blank cells; older filters without it do not"
   assert.deepEqual(ids(["x"]), [0]);
   assert.deepEqual(ids(["x", ""]), [0, 1, 2, 3]);
 });
+
+// ---------- Reading tables: headings and warnings (28, 4b) ----------
+
+test("repeated headings always become unique", () => {
+  assert.deepEqual(normalizeTable([["A", "A", "A (2)"], ["1", "2", "3"]]).headers, ["A", "A (2)", "A (2) (2)"]);
+  assert.deepEqual(normalizeTable([["A", "A", "A"], ["1", "2", "3"]]).headers, ["A", "A (2)", "A (3)"]);
+  assert.deepEqual(normalizeTable([["A (2)", "A", "A"], ["1", "2", "3"]]).headers, ["A (2)", "A", "A (3)"]);
+  assert.deepEqual(normalizeTable([["Column 2", ""], ["1", "2"]]).headers, ["Column 2", "Column 2 (2)"]);
+});
+
+test("columns with no heading and no data are dropped", () => {
+  const t = normalizeTable([["Q", "", "A", "", "Empty", ""], ["1", "", "x", "n", "", ""]]);
+  assert.deepEqual(t.headers, ["Q", "A", "Column 4", "Empty"]);
+  assert.deepEqual(t.rows, [["1", "x", "n", ""]]);
+});
+
+test("rows with more or fewer cells than the headings are reported by spreadsheet row", () => {
+  const t = normalizeTable([["Q", "A", "Note"], ["1", "x", ""], [""], ["2", "y"], ["3", "z", "n", "extra"], ["4", "w", "n", ""], ["5", "v"]]);
+  assert.deepEqual(t.warnings, [
+    "2 rows have fewer cells than the headings (first: row 4).",
+    "1 row has more cells than the headings (first: row 5).",
+  ]);
+});
+
+test("empty cells past the last heading are not a warning", () => {
+  assert.deepEqual(normalizeTable([["Q", "A", "", ""], ["1", "x"], ["2", "y", "", ""]]).warnings, []);
+});
+
+test("rows with nothing in the likely answer column are reported", () => {
+  const t = normalizeTable([["Id", "Term", "Definition"], ["1", "a", ""], ["2", "b", "B"]]);
+  assert.deepEqual(t.warnings, ['1 row has nothing in "Definition", the likely answer column (first: row 2).']);
+  assert.deepEqual(normalizeTable([["Only"], ["1"]]).warnings, [], "one column has no answer column");
+});

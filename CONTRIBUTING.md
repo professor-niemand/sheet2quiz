@@ -18,7 +18,7 @@ There is no build step. What is in `web/` is what ships.
 | Want to change... | Look in |
 |---|---|
 | How questions, options or scores are made | `web/js/engine.js` (pure functions, has tests) |
-| Reading CSV / XLSX files | `web/js/parse.js` |
+| Reading CSV / XLSX files | `web/js/parse.js` (has tests) |
 | Saving, loading, backup, storage protection | `web/js/db.js` |
 | Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
@@ -51,7 +51,7 @@ Update `FILES` in `web/sw.js` and bump `VERSION` there. If you do not, offline u
 
 ## Tests
 
-- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`.
+- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, and changes to `parse.js` one in `tests/parse.test.mjs`.
 - Behaviour changes in a screen need a step in `tests/e2e.mjs`.
 - Run both before opening a pull request. If you could not run the browser test, say so in the pull request.
 
