@@ -20,6 +20,7 @@
   <!-- Top bar: shown only during a quiz (js/ui.js setExit). Exit leaves at once and saves nothing -->
   <header class="appbar" id="appbar" hidden>
     <button type="button" class="exit-btn" id="exitBtn" aria-label="Exit the quiz without saving"></button>
+    <div class="quiz-status" id="quizStatus"></div> <!-- progress, filled by js/views/quiz.js -->
   </header>
 
   <!-- Every screen (view) is drawn into this element by js/ui.js mount() -->

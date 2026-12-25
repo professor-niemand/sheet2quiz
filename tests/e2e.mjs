@@ -10,7 +10,8 @@
 // the import check, several files at once, updating a library with its history, renaming, cards to
 // review, Windows-1252 files and line breaks inside cells, and retries that are saved with
 // their answers but left out of the averages, the security rule (including a large XLSX file), the old
-// theme setting, and "New version ready".
+// theme setting, "New version ready", the quiz screen (folded options, keys, a long question, continuing
+// after a refresh) and whole words in the import preview.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -229,14 +230,14 @@ try {
     await page.waitForSelector(".option");
     const q = await page.locator(".question").innerText();
     assert.ok(["France", "Spain"].includes(q), "both filters respected: " + q);
-    assert.equal(await page.locator(".qlabel").innerText(), "Country", "question column named above the question");
+    assert.match(await page.locator(".qlabel").textContent(), / · Country$/, "library and question column above the question");
     const rightAnswer = { France: "Paris", Spain: "Madrid" }[q];
     const pick = n === 1 ? page.locator(".option", { hasNotText: rightAnswer }).first() : page.locator(".option", { hasText: rightAnswer }).first();
     await pick.click();
     await page.waitForSelector(".flashcard");
     assert.ok((await page.locator(".option .tag").count()) >= 1, "right/wrong tagged with text");
-    assert.equal(await page.locator(".flashcard tr").count(), 3, "only the chosen columns shown");
-    assert.equal(await page.locator(".flashcard th", { hasText: "Fun fact" }).count(), 0, "hidden column not shown");
+    assert.equal(await page.locator(".flashcard dl > div").count(), 2, "answer and the one other chosen column; the question is above");
+    assert.equal(await page.locator(".flashcard dt", { hasText: "Fun fact" }).count(), 0, "hidden column not shown");
     assert.equal(await page.locator(".flashcard .is-answer").count(), 1, "answer row emphasised");
     assert.ok(await page.locator("#exitBtn").isVisible(), "Exit still visible after answering");
     await page.locator("#nextBtn").click();
@@ -334,9 +335,9 @@ try {
     const q = await page.locator(".question").innerText();
     await page.locator(".option", { hasText: { hello: "greeting", bye: "farewell" }[q] }).first().click();
     await page.waitForSelector(".flashcard");
-    const labels = await page.locator(".flashcard th").allInnerTexts();
-    const values = await page.locator(".flashcard td").allInnerTexts();
-    assert.equal(labels.length, 3, `${q}: question, answer and one filled extra column only: ${labels}`);
+    const labels = await page.locator(".flashcard dt").allTextContents();
+    const values = await page.locator(".flashcard dd").allTextContents();
+    assert.equal(labels.length, 2, `${q}: answer and one filled extra column only: ${labels}`);
     assert.ok(values.every((v) => v.trim() !== ""), `${q}: no empty value on the card`);
     assert.ok(q === "hello" ? labels.includes("Example") && !labels.includes("Notes") : labels.includes("Notes") && !labels.includes("Example"), `${q}: the empty column is skipped`);
     await page.locator("#nextBtn").click();
@@ -375,7 +376,7 @@ try {
   for (let n = 0; n < 4; n++) {
     await page.waitForSelector(".option");
     const q = await page.locator(".question").innerText();
-    const options = await page.locator(".option").allInnerTexts();
+    const options = await page.locator(".option .text").allInnerTexts();
     if (q === "Spanish") assert.ok(!(options.includes("Spain") && options.includes("Peru")), "only one right answer offered: " + options);
     await page.locator(".option").first().click();
     // Two clicks in the same moment, before the first one has finished saving.
@@ -483,7 +484,7 @@ try {
     await page.waitForSelector(".option");
     const isCafe = (await page.locator(".question").innerText()).includes("au lait");
     await page.locator(".option", { hasText: isCafe ? "£3" : "£1" }).click();
-    if (isCafe) assert.equal(await page.locator(".flashcard .is-question td").innerText(), "café\nau lait", "line break kept on the card");
+    if (isCafe) assert.equal(await page.locator(".question").innerText(), "café\nau lait", "line break kept on the card");
     await page.locator("#nextBtn").click();
   }
   await page.waitForSelector(".score");
@@ -624,6 +625,84 @@ try {
   await rows.first().waitFor();
   assert.equal(await theme(), "dark", "old theme choice kept");
   assert.equal(await page.evaluate(() => localStorage.getItem("sheet2quiz-theme")), "dark");
+
+  // ----- Quiz screen: a long question, folded options, keys, no logo button -----
+  await page.setViewportSize({ width: 390, height: 740 });
+  const long = "Which process moves water molecules from a dilute solution to a more concentrated one through a partially permeable membrane?!!!!!";
+  assert.equal(long.length, 130);
+  await goHome();
+  await importOne(csv("cells", `Question,Answer,Notes\n${long},Osmosis,Water only\nQ2,Diffusion,a\nQ3,Respiration,b\nQ4,Transport,c\n`));
+  await study(row("cells"));
+  await setCount("4");
+  await start().click();
+  const visibleOptions = () => page.locator(".option:visible").count();
+  let seenLong = false;
+  for (let n = 0; n < 4; n++) {
+    await page.waitForSelector(".option:not(:disabled)");
+    assert.equal(await page.locator("#appbar button, #appbar a").count(), 1, "Exit is the only thing to press in the top bar");
+    assert.equal(await page.locator(".segments span").count(), 4);
+    const q = await page.locator(".question").innerText();
+    const correct = { [long]: "Osmosis", Q2: "Diffusion", Q3: "Respiration", Q4: "Transport" }[q];
+    const texts = await page.locator(".option .text").allInnerTexts();
+    await page.keyboard.press(String(texts.findIndex((t) => t !== correct) + 1)); // answer wrongly, by key
+    await page.locator("#nextBtn").waitFor();
+    assert.equal(await visibleOptions(), 2, "only the pick and the right answer");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "nextBtn");
+    assert.match(await page.locator(".quiz [role=status]").textContent(), new RegExp(`The answer is ${correct}`));
+    if (q === long) {
+      seenLong = true;
+      const bar = await page.locator(".actionbar").boundingBox();
+      const answerRow = await page.locator(".flashcard .is-answer").boundingBox();
+      assert.ok(answerRow.y + answerRow.height <= bar.y, "the card is visible without scrolling");
+    }
+    await btn("Show the other options").click();
+    assert.equal(await visibleOptions(), 4);
+    await page.locator("#nextBtn").focus();
+    await page.keyboard.press("Enter");
+  }
+  assert.ok(seenLong);
+  await page.waitForSelector(".score");
+  assert.equal(await page.locator("#quizStatus > *").count(), 0, "progress is gone after the quiz");
+
+  // ----- A refresh during a quiz: offered once. Exit still saves nothing -----
+  const dialog = page.locator("dialog.resume");
+  await btn("Another round").click();
+  await start().click();
+  await page.locator(".option").first().click();
+  await page.reload();
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /cells: 1 of 4 answered/);
+  await btn("Continue").click();
+  await page.waitForSelector(".option");
+  assert.equal(await page.locator("#quizStatus .count").innerText(), "2/4");
+  await page.reload();
+  await dialog.waitFor();
+  await btn("No, discard it").click();
+  await page.reload();
+  await rows.first().waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await dialog.count(), 0, "offered only once");
+  await study(row("cells"));
+  await start().click();
+  await page.locator(".option").first().click();
+  await page.locator("#exitBtn").click();
+  await title("Libraries").waitFor();
+  await page.reload();
+  await rows.first().waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await dialog.count(), 0, "Exit saves nothing");
+  await removeLibrary("cells");
+
+  // ----- Import check: long words stay whole, and the table scrolls sideways -----
+  await choose(csv("wide", "Topic,Question,Answer,Extra,More\nPhotosynthesis,Electrophysiology,Mitochondria,Chromatography,Thermoregulation\n"));
+  await title("Check your import").waitFor();
+  const preview = await page.locator(".preview").evaluate((el) => ({ scrolls: el.scrollWidth > el.clientWidth,
+    wrapped: [...el.querySelectorAll("td > div")].filter((d) => d.getClientRects()[0].height > 2 * parseFloat(getComputedStyle(d).lineHeight)).length }));
+  assert.deepEqual(preview, { scrolls: true, wrapped: 0 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "only the table scrolls");
+  await goBack();
+  await title("Libraries").waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
 
   // ----- A new version: offered, hidden during a quiz, and other apps' caches are left alone -----
   await page.evaluate(async () => { await navigator.serviceWorker.ready; await caches.open("field-guide-v1"); });

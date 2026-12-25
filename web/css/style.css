@@ -162,7 +162,8 @@ dialog.sheet .field { margin-top: 0; }
 .pill.good { background: var(--ok-bg); color: var(--ok-text); font-weight: 700; }
 .preview { padding: 0; }
 .preview table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-.preview th, .preview td { min-width: 90px; padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+/* "break-word", not "anywhere": columns stay as wide as their longest word and the table scrolls instead */
+.preview th, .preview td { min-width: 90px; padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .preview thead th { border-top: 0; }
 .preview th.likely { background: var(--accent-soft); color: var(--accent); }
 .preview td > div { display: -webkit-box; max-width: 220px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } /* a very long cell must not fill the screen */
@@ -229,38 +230,67 @@ ol.steps li { padding: 4px 0 4px 4px; }
 .actionbar .row { justify-content: center; margin-bottom: 0; }
 
 /* ---------- 8. Quiz ---------- */
-.quiz-head { margin: 4px 0 6px; }
+/* Exit and the progress share the top bar, in line with the content below */
+.appbar { display: flex; align-items: center; gap: 12px; padding-inline: max(18px, calc(50% - 322px)); border-bottom-color: var(--bg); }
+.quiz-status { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.quiz-status .count { flex: none; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.segments { display: flex; flex: 1; align-items: center; gap: 3px; min-width: 0; }
+.segments span { flex: 1; height: 7px; border-radius: 4px; background: var(--track); }
+.segments .right { background: var(--ok); }
+.segments .wrong { height: 13px; background: var(--review); }
+.segments .current { background: var(--accent); }
 progress { display: block; width: 100%; height: 6px; margin-top: 2px; appearance: none; border: 0; border-radius: 3px; background: var(--track); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
-.qlabel { display: block; margin-top: 24px; color: var(--muted); font-size: .9375rem; }
-.question { margin: 2px 0 20px; font-size: clamp(2rem, 9vw, 2.75rem); line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.options { display: grid; gap: 10px; }
-.option { justify-content: space-between; gap: 12px; min-height: 60px; padding: 12px 16px; font-size: 1.0625rem; text-align: left; overflow-wrap: anywhere; }
+/* The screen fills the window, so the options sit at the bottom, near the thumb. 61px is the top bar. */
+body.in-quiz .container { display: flex; flex-direction: column; min-height: calc(100vh - 61px); min-height: calc(100dvh - 61px); padding-bottom: 0; }
+.quiz { display: flex; flex: 1; flex-direction: column; padding-bottom: 20px; }
+.qcard { margin-bottom: 20px; padding: 24px 20px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); box-shadow: var(--shadow); }
+.qlabel { display: block; margin-bottom: 8px; color: var(--muted); font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.question { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.01em; white-space: pre-line; overflow-wrap: anywhere; }
+.question.medium { font-size: 1.5rem; }
+.question.small { font-size: 1.25rem; line-height: 1.3; }
+.options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.quiz > .options { margin-top: auto; }
+.option { justify-content: flex-start; flex-wrap: wrap; gap: 6px 14px; min-height: 60px; padding: 10px 14px; font-size: 1.0625rem; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.option .num { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: .9375rem; }
+.option .text { flex: 1 1 8rem; min-width: 0; white-space: pre-line; }
 .option:disabled { color: var(--fg); cursor: default; }
-.option .tag { flex: none; font-size: .8125rem; font-weight: 700; }
+.option .tag { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; font-size: .8125rem; font-weight: 700; }
 .option.right { border: 2px solid var(--ok-text); background: var(--ok-bg); }
-.option.right .tag { color: var(--ok-text); }
+.option.right .num, .option.right .tag { background: none; color: var(--ok-text); }
 .option.wrong { border: 2px solid var(--bad); background: var(--bad-bg); }
-.option.wrong .tag { color: var(--bad-text); }
+.option.wrong .num, .option.wrong .tag { background: none; color: var(--bad-text); }
+/* After an answer: the question loses its card and shrinks, and everything reads from the top */
+.answered .qcard { margin-bottom: 14px; padding: 0; border: 0; background: none; box-shadow: none; }
+.answered .qlabel { display: none; }
+.answered .question { font-size: 1.125rem; line-height: 1.4; }
+.answered > .options { margin-top: 0; }
+.quiz + .actionbar { margin-top: 0; }
+.show-others { margin-top: 12px; font-weight: 700; }
+.others { margin-top: 8px; }
 
 /* ---------- 9. Flashcard (shown after an answer) ----------
    The one deliberately distinctive element: the card reads like a printed index card,
-   with the question row and the highlighted answer row on top of the other columns. */
-.verdict { margin: 18px 0 8px; font-weight: 700; }
+   with the highlighted answer on top of the other columns. */
 .ok { color: var(--ok-text); } .bad { color: var(--bad-text); }
-table.flashcard { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); box-shadow: var(--shadow); }
-.flashcard th, .flashcard td { padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.flashcard tr:first-child th, .flashcard tr:first-child td { border-top: 0; }
-.flashcard th { width: 34%; color: var(--muted); font-size: .875rem; font-weight: 600; }
-.flashcard td { white-space: pre-line; } /* keep the line breaks typed inside a cell */
-.flashcard .is-question td { font-weight: 600; }
-.flashcard .is-answer { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.flashcard .is-answer th { color: var(--fg); }
-.flashcard .is-answer td { font-size: 1.125rem; font-weight: 700; }
+.flashcard { margin-top: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); box-shadow: var(--shadow); }
+.flashcard .verdict { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px; }
+.flashcard dl { margin: 0; }
+.flashcard dl > div { padding: 12px 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.flashcard dt { color: var(--muted); font-size: .8125rem; font-weight: 700; }
+.flashcard dd { margin: 0; white-space: pre-line; } /* keep the line breaks typed inside a cell */
+.flashcard .is-answer { background: var(--ok-bg); }
+.flashcard .is-answer dt { color: var(--ok-text); }
+.flashcard .is-answer dd { font-size: 1.125rem; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .feedback:not(:empty) { animation: rise .18s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
 
 /* ---------- 10. Results and history ---------- */
+.verdict { margin: 18px 0 8px; font-weight: 700; }
 /* Past quizzes: one rounded container, rows divided by hairlines */
 ul.cards, ul.plain { margin: 0; padding: 0; list-style: none; }
 ul.cards { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); }
@@ -309,4 +339,5 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 .example th { background: var(--accent-soft); }
 
 /* ---------- 12. Misc ---------- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); /* clears the bottom bar and the sticky action bars */ z-index: 10; max-width: 90vw; padding: 10px 16px; transform: translateX(-50%); border-radius: var(--r-button); background: var(--toast-bg); color: var(--toast-fg); }

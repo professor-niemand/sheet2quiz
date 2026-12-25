@@ -16,7 +16,7 @@ let copies = 0;
  * before a reload, with `depth` older entries under it.
  */
 async function browser(state = null) {
-  const node = { hidden: false, classList: { toggle() {} } };
+  const node = { hidden: false, classList: { toggle() {} }, replaceChildren() {} };
   globalThis.document = { getElementById: () => node, querySelectorAll: () => [], body: node };
   const listeners = [];
   const b = { left: false, states: Array.from({ length: (state?.depth ?? 0) + 1 }, (_, depth) => ({ depth })), at: state?.depth ?? 0, log: [] };
@@ -154,4 +154,19 @@ test("a screen that cannot load shows a message instead of failing silently", as
   await settle();
   console.error = error;
   assert.deepEqual(messages, ["Could not read the data."]);
+});
+
+test("onLeave runs once when its screen is left, by another screen or by Back", async () => {
+  const b = await browser();
+  let left = 0;
+  b.go("setup", "lib1");
+  b.go("quiz", "lib1");
+  b.onLeave(() => left++);
+  history.back(); await settle();
+  assert.equal(left, 1);
+  b.go("setup", "lib1");
+  assert.equal(left, 1, "forgotten after it ran");
+  b.onLeave(() => left++);
+  b.go("quiz", "lib1");
+  assert.equal(left, 2);
 });

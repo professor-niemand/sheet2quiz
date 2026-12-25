@@ -65,6 +65,7 @@ export function setExit(fn) {
   const btn = document.getElementById("exitBtn");
   document.getElementById("appbar").hidden = !fn;
   btn.onclick = fn || null;
+  if (!fn) document.getElementById("quizStatus").replaceChildren(); // the progress of a quiz that was left
   document.body.classList.toggle("in-quiz", Boolean(fn));
 }
 

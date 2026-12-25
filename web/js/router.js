@@ -13,7 +13,7 @@
  * `entries`, in memory, because a library is far too big for the browser's own history. After a
  * reload that memory is empty, so the app then starts at home again.
  *
- * Depends on: ui.js. Exports: register, start, go, back, refresh, leaveCheck
+ * Depends on: ui.js. Exports: register, start, go, back, refresh, leaveCheck, onLeave
  */
 import { setExit, setNav, toast } from "./ui.js";
 
@@ -33,6 +33,7 @@ let entries = [{ name: "home", args: [], scroll: 0 }]; // one per depth: what to
 let depth = 0;      // depth of the screen now showing
 let moving = false; // true between asking the browser to go back and its "popstate" answer
 let visit = 0;      // goes up each time a screen opens; see leaveCheck()
+let leaving = null; // set by onLeave()
 
 /** Called once at the bottom of each view file. */
 export function register(name, fn) {
@@ -46,6 +47,9 @@ export function register(name, fn) {
 async function draw() {
   const { name, args } = entries[depth];
   visit++;
+  const tidy = leaving;
+  leaving = null;
+  tidy?.();
   setExit(null);
   setNav(name);
   try { await views[name](...args); } catch (err) {
@@ -102,6 +106,14 @@ export function refresh(name) {
 export function leaveCheck() {
   const mine = visit;
   return () => mine !== visit;
+}
+
+/**
+ * Run `fn` once, when the screen now showing is left inside the app: another screen, Exit or
+ * Back. A refresh or a closed tab does not run it.
+ */
+export function onLeave(fn) {
+  leaving = fn;
 }
 
 /** The browser moved to another entry: Back, Forward, or an answer to move(). */

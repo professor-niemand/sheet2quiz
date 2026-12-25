@@ -17,7 +17,7 @@
  * history and saved choices right when a library's cards are replaced).
  * Exports: uid, saveLibrary, updateLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
  *          listSessions, allSessions, loadChoices, saveChoices, exportAll, importAll,
- *          lastBackup, noteBackup, protectStorage, storageStatus
+ *          lastBackup, noteBackup, saveUnfinished, takeUnfinished, protectStorage, storageStatus
  */
 import { parseBackup } from "./backup.js";
 import { keepHistory } from "./stats.js";
@@ -132,6 +132,29 @@ export function loadChoices(id) {
 
 /** Remember the setup choices of a library. Throws when localStorage is full or blocked. */
 export const saveChoices = (id, choices) => localStorage.setItem("last:" + id, JSON.stringify(choices));
+
+// ---------- Unfinished quiz ----------
+const UNFINISHED_KEY = "sheet2quiz-unfinished";
+
+/** Keep the running quiz (see resume.js), or forget it with null. */
+export function saveUnfinished(quiz) {
+  try {
+    if (quiz) localStorage.setItem(UNFINISHED_KEY, JSON.stringify(quiz));
+    else localStorage.removeItem(UNFINISHED_KEY);
+  } catch {
+    // Full or blocked: the quiz still works. An older copy must not be offered in its place.
+    try { localStorage.removeItem(UNFINISHED_KEY); } catch { /* blocked, so nothing is stored */ }
+  }
+}
+
+/** The stored text of an unfinished quiz, or null. Removes it, so it is offered only once. */
+export function takeUnfinished() {
+  try {
+    const text = localStorage.getItem(UNFINISHED_KEY);
+    localStorage.removeItem(UNFINISHED_KEY);
+    return text;
+  } catch { return null; }
+}
 
 // ---------- Backup and restore ----------
 const BACKUP_KEY = "sheet2quiz-last-backup"; // our own prefix: other apps may share this address

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { savedCount, questionsToAsk, guessedByName, normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow,
-  findCards, filterValues, valueLabel, guessColumns, questionCount } from "../web/js/engine.js";
+  findCards, filterValues, valueLabel, guessColumns, questionCount, questionSize, quizKey } from "../web/js/engine.js";
 
 const grid = [
   ["Country", "Capital", "Continent", ""],
@@ -248,4 +248,38 @@ test("questionsToAsk: never more than the cards available", () => {
 test("guessedByName is true only when a heading was recognised", () => {
   assert.equal(guessedByName(["Topic", "QUESTION"]), true);
   assert.equal(guessedByName(["Country", "Capital"]), false);
+});
+
+// ---------- Quiz screen ----------
+
+test("a longer question gets smaller type", () => {
+  assert.equal(questionSize("x".repeat(60)), "large");
+  assert.equal(questionSize("x".repeat(61)), "medium");
+  assert.equal(questionSize("x".repeat(140)), "medium");
+  assert.equal(questionSize("x".repeat(141)), "small");
+});
+
+test("keys 1 to 4 pick an option, only while unanswered and only for options that exist", () => {
+  const state = { count: 3, answered: false };
+  assert.deepEqual(quizKey({ key: "1" }, state), { pick: 0 });
+  assert.deepEqual(quizKey({ key: "3" }, state), { pick: 2 });
+  assert.equal(quizKey({ key: "4" }, state), null);
+  assert.equal(quizKey({ key: "0" }, state), null);
+  assert.equal(quizKey({ key: "1" }, { count: 3, answered: true }), null);
+});
+
+test("Enter continues after an answer, but a focused button keeps its own Enter", () => {
+  const answered = { count: 4, answered: true };
+  assert.equal(quizKey({ key: "Enter", target: { tagName: "BODY" } }, answered), "next");
+  assert.equal(quizKey({ key: "Enter", target: { tagName: "BUTTON" } }, answered), null);
+  assert.equal(quizKey({ key: "Enter" }, { count: 4, answered: false }), null);
+  assert.equal(quizKey({ key: "Enter", repeat: true, target: { tagName: "BUTTON" } }, answered), "block", "a held key must not skip cards");
+});
+
+test("quiz keys are ignored while typing and with Ctrl, Alt or Cmd", () => {
+  const state = { count: 4, answered: false };
+  for (const tagName of ["INPUT", "SELECT", "TEXTAREA"]) assert.equal(quizKey({ key: "1", target: { tagName } }, state), null);
+  assert.equal(quizKey({ key: "1", target: { isContentEditable: true } }, state), null);
+  for (const mod of ["ctrlKey", "altKey", "metaKey"]) assert.equal(quizKey({ key: "1", [mod]: true }, state), null);
+  assert.equal(quizKey({ key: "1", repeat: true }, state), null);
 });

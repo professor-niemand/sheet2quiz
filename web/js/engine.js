@@ -13,7 +13,7 @@
  *
  * Exports: norm, key, shuffle, normalizeTable, guessColumns, guessedByName, questionCount,
  *          savedCount, questionsToAsk, columnValues, filterValues, valueLabel, findCards, selectCards, buildQuestion, columnsToShow,
- *          isCorrect, summarise
+ *          isCorrect, summarise, questionSize, quizKey
  */
 
 /** Cell value to trimmed text. Numbers, dates and blanks all become strings. */
@@ -314,4 +314,30 @@ export function summarise(answers) {
     percent: total ? Math.round((correct / total) * 100) : 0,
     missed: answers.filter((a) => !a.ok).map((a) => a.rowIdx),
   };
+}
+
+
+// ---------- Quiz screen ----------
+
+/** How large a question is written: "large", "medium" or "small", so a long one leaves room for the card. */
+export const questionSize = (text) => (text.length <= 60 ? "large" : text.length <= 140 ? "medium" : "small");
+
+const TYPING = ["INPUT", "SELECT", "TEXTAREA"];
+const ENTER_WORKS = ["BUTTON", "A", "SUMMARY"]; // the browser already presses these on Enter
+
+/**
+ * What a key press means during a quiz. `e` is the keydown event; `count` the number of options.
+ * Returns { pick: index } for keys 1 to 4, "next" to continue, "block" when the browser's own
+ * action must be stopped, or null to leave the key alone.
+ */
+export function quizKey(e, { count, answered }) {
+  const target = e.target ?? {};
+  if (e.ctrlKey || e.altKey || e.metaKey || TYPING.includes(target.tagName) || target.isContentEditable) return null;
+  if (e.key === "Enter") {
+    // A held Enter would press each new "Next question" button and skip through the cards.
+    if (e.repeat) return "block";
+    return answered && !ENTER_WORKS.includes(target.tagName) ? "next" : null;
+  }
+  const n = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
+  return n && n <= count && !answered && !e.repeat ? { pick: n - 1 } : null;
 }

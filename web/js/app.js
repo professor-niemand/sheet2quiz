@@ -6,6 +6,7 @@
  *   parse.js    reads CSV / XLSX files
  *   db.js       saving and loading (IndexedDB), backup, storage protection
  *   backup.js   checks a backup file before it is saved (tested in Node)
+ *   resume.js   keeps an unfinished quiz (tested in Node)
  *   library.js  tiles, order and search of the library list (tested in Node)
  *   version.js  the version number and the address of the code
  *   ui.js       DOM helpers, toast, file download
@@ -27,7 +28,7 @@ import { startOffline } from "./update.js";
 import "./views/home.js";
 import "./views/import.js";
 import "./views/setup.js";
-import "./views/quiz.js";
+import { offerResume } from "./views/quiz.js";
 import "./views/results.js";
 import "./views/history.js";
 import "./views/settings.js";
@@ -44,6 +45,7 @@ document.getElementById("exitBtn").replaceChildren(icon("exit", 18), h("span", {
 
 // ----- Start -----
 start();
+offerResume(); // after a refresh or a closed tab during a quiz
 
 // Offline support: the service worker caches the app so it opens without a connection.
 startOffline();

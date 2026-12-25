@@ -13,12 +13,12 @@
  * seeing the old version. Our old caches are deleted automatically on activate.
  * Other apps on the same address share the cache storage, so only touch names starting with PREFIX.
  */
-const VERSION = "v14";
+const VERSION = "v15";
 const PREFIX = "sheet2quiz-";
 const CACHE = PREFIX + VERSION;
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest", "./css/style.css",
-  "./js/theme.js", "./js/app.js", "./js/engine.js", "./js/stats.js", "./js/parse.js", "./js/db.js", "./js/backup.js", "./js/library.js", "./js/version.js",
+  "./js/theme.js", "./js/app.js", "./js/engine.js", "./js/stats.js", "./js/parse.js", "./js/db.js", "./js/backup.js", "./js/resume.js", "./js/library.js", "./js/version.js",
   "./js/ui.js", "./js/icons.js", "./js/router.js", "./js/update.js",
   "./js/views/home.js", "./js/views/import.js", "./js/views/setup.js", "./js/views/quiz.js", "./js/views/results.js", "./js/views/history.js",
   "./js/views/settings.js", "./js/views/help.js", "./samples/world-capitals.csv",

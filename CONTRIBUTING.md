@@ -22,6 +22,7 @@ There is no build step. What is in `web/` is what ships.
 | Reading CSV / XLSX files | `web/js/parse.js` (has tests) |
 | Saving, loading, backup, storage protection | `web/js/db.js` |
 | Offline cache and the "New version ready" bar | `web/sw.js` (has tests), `web/js/update.js` |
+| Continuing a quiz after a refresh or closed tab | `web/js/resume.js` (pure functions, has tests) |
 | Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
 | Order, search and tiles in the library list | `web/js/library.js` (pure functions, has tests) |
 | What Back does, and which screen replaces which | `web/js/router.js` (has tests) |
@@ -58,7 +59,7 @@ Update `FILES` in `web/sw.js` and bump `VERSION` there. If you do not, offline u
 
 ## Tests
 
-- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, changes to `parse.js` one in `tests/parse.test.mjs`, changes to `library.js` or `router.js` one in `tests/library.test.mjs` or `tests/router.test.mjs`, and changes to `sw.js` or `theme.js` one in `tests/sw.test.mjs`.
+- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, changes to `parse.js` one in `tests/parse.test.mjs`, changes to `resume.js` one in `tests/resume.test.mjs`, changes to `library.js` or `router.js` one in `tests/library.test.mjs` or `tests/router.test.mjs`, and changes to `sw.js` or `theme.js` one in `tests/sw.test.mjs`.
 - Behaviour changes in a screen need a step in `tests/e2e.mjs`.
 - Run both before opening a pull request. If you could not run the browser test, say so in the pull request.
 
