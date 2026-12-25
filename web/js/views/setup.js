@@ -122,8 +122,12 @@ function renameDialog(lib) {
   return dialog;
 }
 
-/** The "more" menu of a library. A <details>, so it opens and closes by keyboard without a script. */
-const libraryMenu = (lib, openRename) => h("details", { class: "menu" },
+/** The "more" menu of a library. A <details>, so it opens by keyboard without a script; Escape closes it. */
+const libraryMenu = (lib, openRename) => h("details", { class: "menu", onkeydown: (e) => {
+    if (e.key !== "Escape" || !e.currentTarget.open) return;
+    e.currentTarget.open = false;
+    e.currentTarget.querySelector("summary").focus(); // the focused item is now hidden
+  } },
   h("summary", { "aria-label": `More for ${lib.name}`, title: "More" }, icon("menu", 22)),
   h("div", { class: "menu-items" },
     h("button", { type: "button", onclick: (e) => { e.target.closest("details").open = false; openRename(); } }, icon("edit"), "Rename"),

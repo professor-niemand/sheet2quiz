@@ -1,6 +1,6 @@
 {
   "name": "sheet2quiz",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "description": "Open-source quizzes from your own CSV/XLSX spreadsheets. Offline PWA + Android (Capacitor).",
   "directories": {
     "test": "tests"

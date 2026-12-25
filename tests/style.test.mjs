@@ -1,6 +1,7 @@
 /**
  * style.test.mjs: checks the colours in web/css/style.css. Text needs a contrast of 4.5:1 and
- * the borders of controls 3:1, in every theme (WCAG 2.2, 1.4.3 and 1.4.11). Run with: npm test
+ * the borders of controls 3:1, in every theme (WCAG 2.2, 1.4.3 and 1.4.11). Also checks the rules
+ * for long words and wide screens. Run with: npm test
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,4 +69,19 @@ test("inputs, options and buttons use the stronger border colour", () => {
 test("no colours are written outside the theme section", () => {
   const rules = css.slice(css.indexOf("* { box-sizing"));
   assert.deepEqual(rules.match(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/g), null);
+});
+
+test("a very long word breaks instead of widening the page, but not inside tables", () => {
+  assert.match(css, /\nbody \{ overflow-wrap: anywhere; \}/);
+  for (const selector of [".preview th, .preview td", ".example"]) {
+    const at = css.indexOf("\n" + selector + " {");
+    assert.match(css.slice(at, css.indexOf("}", at)), /overflow-wrap: break-word/, selector);
+  }
+});
+
+test("the computer layout comes after the phone rules, so that it wins", () => {
+  const wide = css.indexOf("@media (min-width: 900px)");
+  assert.ok(wide > css.indexOf("\n.toast button {"), "last in the file");
+  for (const rule of ["body.has-nav { padding-left: 220px; }", "ul.libs { grid-template-columns: repeat(2, minmax(0, 1fr));", ".page-head .import-btn { display: none; }"])
+    assert.ok(css.indexOf(rule) > wide, rule);
 });

@@ -127,3 +127,10 @@ test("Android backs nothing up", () => {
     assert.equal(rules.split(`<exclude domain="${domain}" path="." />`).length - 1, 2, domain);
   assert.doesNotMatch(rules, /<include/);
 });
+
+test("the package files carry the version that version.js shows", () => {
+  const version = read("web/js/version.js").match(/APP_VERSION = "([^"]+)"/)[1];
+  const lock = JSON.parse(read("package-lock.json"));
+  for (const found of [JSON.parse(read("package.json")).version, lock.version, lock.packages[""].version])
+    assert.equal(found, version);
+});

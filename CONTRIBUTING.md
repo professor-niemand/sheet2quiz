@@ -26,11 +26,12 @@ There is no build step. What is in `web/` is what ships.
 | Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
 | Order, search and tiles in the library list | `web/js/library.js` (pure functions, has tests) |
 | What Back does, and which screen replaces which | `web/js/router.js` (has tests) |
-| The version number users see | `web/js/version.js` |
+| The version number users see | `web/js/version.js` (`package.json` and `package-lock.json` must match; a test checks) |
 | The help page | `web/js/views/help.js` |
 | The sample library | `samples/world-capitals.csv` and its copy in `web/samples/` (a test checks they match) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
+| The computer layout (900px and wider) | the last section of `web/css/style.css` |
 | State bar and missed card, shared by screens | `web/js/parts.js` |
 | Shared DOM helpers, icons | `web/js/ui.js`, `icons.js` |
 
@@ -51,7 +52,7 @@ Screens never import each other. A screen opens another with `go("name", ...args
 - **No network calls, trackers, analytics, web fonts or CDN scripts.** Everything the app needs is bundled so it stays private and works offline. Third-party code goes in `web/vendor/` with its licence file next to it.
 - **No hard-coded colours** outside the theme section of `style.css`. Use `var(--name)`, so all four themes (Auto, Light, Dim, Dark) keep working. Use `--control` for the border of anything you can press or fill in, and `--line` only for dividers. `tests/style.test.mjs` checks the contrast.
 - **Right and wrong must never rely on colour alone.** Keep the text tags ("Correct answer", "Your pick").
-- **Touch targets at least 44px, visible keyboard focus, and keep working at phone width (320px).**
+- **Touch targets at least 44px, visible keyboard focus, and keep working at phone width (320px).** Check 320, 390 and 1280px wide, all four themes, and by keyboard only. A very long word must never make the page scroll sideways.
 - **Do not rename the IndexedDB database** (`flashcards` in `db.js`). Doing so would hide existing users' libraries and history.
 
 ## When you add or rename files

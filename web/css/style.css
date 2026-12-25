@@ -2,7 +2,7 @@
    Sheet2Quiz styles
    Sections: 1 Themes  2 Base  3 Bars and layout  4 Buttons  5 Panels and forms
              6 Libraries  7 Setup  8 Quiz  9 Flashcard  10 Results and history  11 Settings and help
-             12 Misc
+             12 Misc  13 Computer layout
    Colours are variables (section 1). To tweak a theme, change values there only;
    every other section uses var(--name). Do not hard-code colours elsewhere.
    ========================================================================== */
@@ -68,6 +68,10 @@
 /* ---------- 2. Base ---------- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* our own display rules would otherwise override the hidden attribute */
+/* Keeps a control reached with Tab clear of the sticky bars at the top and bottom */
+html { scroll-padding: 70px 0 100px; }
+/* A very long word breaks rather than making the page scroll sideways. Tables set "break-word" instead. */
+body { overflow-wrap: anywhere; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 /* Type scale: 28 / 20 / 17 / 16 / 14 / 13. System fonts only: nothing is downloaded, so the app stays private and offline. */
 h1 { margin: 8px 0 4px; font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.01em; }
@@ -86,10 +90,11 @@ p { margin: 0 0 8px; }
 .appbar { position: sticky; top: 0; z-index: 5; padding: 8px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .exit-btn { padding: 6px 16px; border-color: var(--bad); border-radius: 999px; color: var(--bad-text); font-weight: 700; font-size: .9375rem; }
 .exit-btn:hover:not(:disabled) { border-color: var(--bad); background: var(--bad-bg); }
-/* Bottom bar: Libraries, Progress, Settings */
+/* Bottom bar: Libraries, Progress, Settings. A side menu on wide screens (section 13). */
 .nav { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--card); }
 .nav button { flex: 1; flex-direction: column; gap: 2px; max-width: 200px; min-height: var(--nav-height); padding: 6px 4px; border: 0; background: none; color: var(--muted); font-size: .8125rem; font-weight: 600; }
 .nav button:focus-visible { outline-offset: -3px; } /* the bar ends at the edge of the screen */
+.brand { display: none; } /* the app's name, in the side menu only */
 .nav-icon { display: grid; place-items: center; width: 58px; height: 28px; border-radius: 999px; }
 .nav button[aria-current] { color: var(--accent); font-weight: 700; }
 .nav button[aria-current] .nav-icon, .nav button:hover .nav-icon { background: var(--accent-soft); }
@@ -99,7 +104,7 @@ body.in-quiz .update-bar { display: none; }
 .container { max-width: 680px; margin: 0 auto; padding: 16px 18px 48px; }
 body.has-nav .container { padding-bottom: calc(var(--nav-height) + 32px + env(safe-area-inset-bottom)); }
 /* Top of a tab: title and main button */
-.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 12px; margin-bottom: 14px; }
 .page-head h1 { margin: 0; }
 /* Top of an inner screen: Back, a smaller title, sometimes a menu */
 .screen-head { display: flex; align-items: center; gap: 4px; margin-left: -12px; }
@@ -183,7 +188,8 @@ dialog.sheet .field { margin-top: 0; }
 ul.summary { margin-top: 14px; }
 
 /* ---------- 6. Libraries ---------- */
-.search { position: relative; margin-bottom: 14px; }
+.search { position: relative; flex-basis: 100%; } /* its own line under the title */
+.drop-area { display: none; } /* wide screens only (section 13) */
 .search svg { position: absolute; top: 14px; left: 16px; color: var(--muted); pointer-events: none; }
 .search input { margin: 0; padding-left: 46px; }
 .review-banner { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 14px 16px; border-radius: var(--r-panel); background: var(--review-bg); color: var(--review-text); }
@@ -358,7 +364,7 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 .points { margin: 0; padding-left: 1.25rem; }
 .points li { padding: 3px 0; }
 .table-scroll { overflow-x: auto; } /* a wide table scrolls by itself, never the whole page */
-.example { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.example { width: 100%; border-collapse: collapse; font-size: .875rem; overflow-wrap: break-word; }
 .example th, .example td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; }
 .example th { background: var(--accent-soft); }
 
@@ -366,3 +372,22 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .toast { display: flex; align-items: center; gap: 12px; width: max-content; position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); /* clears the bottom bar and the sticky action bars */ z-index: 10; max-width: 90vw; padding: 10px 16px; transform: translateX(-50%); border-radius: var(--r-button); background: var(--toast-bg); color: var(--toast-fg); }
 .toast button { flex: none; border-color: var(--toast-fg); background: transparent; color: var(--toast-fg); font-weight: 700; }
+
+/* ---------- 13. Computer layout ----------
+   From 900px: the bottom bar becomes a side menu, libraries sit in two columns, and a drop area
+   replaces the Import button. Last in the file, so that it wins over the phone rules above. */
+@media (min-width: 900px) {
+  body.has-nav { padding-left: 220px; }
+  .nav { inset: 0 auto 0 0; flex-direction: column; justify-content: flex-start; gap: 6px; width: 220px; padding: 24px 18px; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); }
+  .brand { display: block; margin: 0 0 16px; padding: 0 14px; font-size: 1.25rem; font-weight: 700; }
+  .nav button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; max-width: none; min-height: 48px; padding: 0 14px; border-radius: var(--r-input); color: var(--fg); font-size: 1rem; }
+  .nav button[aria-current], .nav button:hover { background: var(--accent-soft); }
+  .nav-icon { width: auto; height: auto; }
+  .nav button[aria-current] .nav-icon, .nav button:hover .nav-icon { background: none; }
+  body.has-nav .container { padding: 24px 40px 48px; }
+  body.has-nav .container:has(ul.libs) { max-width: 1060px; } /* other screens stay one narrow column */
+  ul.libs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .page-head .search { flex-basis: 320px; }
+  .page-head .import-btn { display: none; }
+  .drop-area { display: flex; width: 100%; min-height: 88px; margin-top: 18px; border: 2px dashed var(--control); border-radius: var(--r-panel); background: transparent; color: var(--accent); font-weight: 700; }
+}

@@ -20,7 +20,7 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 
 ## Finding your way
 
-The bar at the bottom has three places. It is hidden during a quiz and on the setup screen.
+The bar at the bottom has three places. On a screen 900px or wider it is a menu at the side, libraries are shown in two columns, and a drop area under them takes the place of the Import button. The bar is hidden during a quiz, an import and on the setup screen.
 
 | Place | What is there |
 |---|---|
@@ -84,16 +84,16 @@ Back up on Android uses the share sheet (Capacitor Filesystem + Share plugins). 
 ## Tests
 
 ```bash
-npm test            # quiz-engine unit tests (Node, no browser)
-npm run test:e2e    # browser test: import, quiz, column choice, themes, history, offline (needs Playwright + a browser)
+npm test            # unit tests (Node, no browser)
+npm run test:e2e    # browser test: the whole journey, offline use, phone and computer widths (needs Playwright + a browser)
 ```
 
 ## Project layout
 
 ```
-web/index.html       page shell: Exit bar, bottom bar, script loading
+web/index.html       page shell: Exit bar, bottom bar or side menu, script loading
 web/css/style.css    all styles; themes are CSS variables at the top
-web/js/app.js        entry point, fills the bottom bar and starts the first screen
+web/js/app.js        entry point, fills the menu and starts the first screen
 web/js/engine.js     pure quiz logic: selection, answer options, scoring (unit-tested)
 web/js/stats.js      averages and card states from past quizzes (unit-tested)
 web/js/parse.js      CSV/XLSX import
@@ -101,11 +101,14 @@ web/js/db.js         IndexedDB storage, backup/restore, storage protection
 web/js/backup.js     checks a backup file before anything is saved (unit-tested)
 web/js/library.js    tiles, order, search and dates of the library list (unit-tested)
 web/js/version.js    version number and address of the code
+web/js/parts.js      state bar and missed card, shared by screens
+web/js/resume.js     keeps an unfinished quiz (unit-tested)
+web/js/update.js     offline cache and "New version ready"
 web/js/ui.js         DOM helpers, toast, file download
 web/js/icons.js      inline SVG icons
 web/js/router.js     opens screens by name, handles Back (unit-tested)
 web/js/theme.js      theme choice, applied before first paint
-web/js/views/        one file per screen: home, setup, quiz, results, history (Progress), settings, help
+web/js/views/        one file per screen: home, import, setup, quiz, results, progress, session, settings, help
 web/samples/         the sample behind "Try a sample", a copy of samples/world-capitals.csv
 web/sw.js            offline cache (update FILES and VERSION when you change files)
 web/vendor/          Papa Parse and read-excel-file (both MIT), committed so it works offline

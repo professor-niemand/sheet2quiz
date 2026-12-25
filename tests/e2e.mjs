@@ -11,7 +11,8 @@
 // review, Windows-1252 files and line breaks inside cells, and retries that are saved with
 // their answers but left out of the averages, the security rule (including a large XLSX file), the old
 // theme setting, "New version ready", the quiz screen (folded options, keys, a long question, continuing
-// after a refresh) and whole words in the import preview.
+// after a refresh), whole words in the import preview, very long words at 320px, a few keyboard-only
+// steps and the computer layout.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,6 +33,10 @@ await new Promise((r) => setTimeout(r, 800));
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }); // phone-sized
 const page = await ctx.newPage();
+
+// Playwright only notices file pickers while something listens, and it needs a moment to start. Listening
+// from here on means a picker opened by a key press is never missed.
+page.on("filechooser", () => {});
 
 // Collect anything the page reports as an error; the test fails at the end if there is any.
 const errors = [];
@@ -758,6 +763,75 @@ try {
   await goBack();
   await title("Libraries").waitFor();
   await page.setViewportSize({ width: 390, height: 800 });
+
+  // ----- Very long words: nothing scrolls sideways at 320px. Escape and Undo by keyboard -----
+  const word = "Pneumono".repeat(8);
+  const fits = async (screen) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${screen} fits with a long word`);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await choose(csv(word, `Q,A,${word}\n${word},${word}a,${word}\n${word}q,${word}b,${word}x\n`));
+  await title("Check your import").waitFor();
+  await fits("import check");
+  await page.locator("#importBtn").click();
+  await title("Libraries").waitFor();
+  await fits("libraries");
+  await study(row(word));
+  await btn("Add a filter").click();
+  await fits("setup");
+  await page.locator(".menu summary").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".menu").getAttribute("open"), null, "Escape closes the menu");
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY", "focus is back on the menu button");
+  await start().click();
+  for (let n = 0; n < 2; n++) {
+    await page.waitForSelector(".option:not(:disabled)");
+    await fits("question");
+    await page.keyboard.press("1");
+    await page.locator("#nextBtn").waitFor();
+    await fits("answer");
+    await page.keyboard.press("Enter");
+  }
+  await page.waitForSelector(".score");
+  await fits("results");
+  await pastQuizzes();
+  await fits("progress");
+  await page.locator("button.session").click();
+  await btn("Delete this quiz").waitFor();
+  await fits("past quiz");
+  await btn("Delete this quiz").click();
+  await title("Progress").waitFor();
+  await page.getByText("No quizzes yet").waitFor();
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Undo", "Undo is one step back from the heading");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("button.session");
+  await removeLibrary(word);
+
+  // ----- Computer layout: side menu, two columns, search beside the title, drop area -----
+  for (const width of [900, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await goHome();
+    const menu = await page.locator("#nav").boundingBox();
+    assert.deepEqual([menu.x, menu.y, menu.width, menu.height], [0, 0, 220, 800], "side menu");
+    const one = await rows.nth(0).boundingBox(), two = await rows.nth(1).boundingBox();
+    assert.ok(one.y === two.y && two.x > one.x, "two columns");
+    const heading = await title("Libraries").boundingBox(), search = await page.locator("#search").boundingBox();
+    assert.ok(search.x > heading.x + heading.width && search.y < heading.y + heading.height, "search beside the title");
+    assert.ok(await page.locator(".import-btn").isHidden(), "the drop area replaces Import");
+    await page.locator(".drop-area").focus();
+    await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+    for (const place of ["home", "progress", "settings"]) {
+      await open(place);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${place} fits at ${width}px`);
+    }
+  }
+  await goHome();
+  await study(rows.first());
+  assert.ok(await page.locator("#nav").isHidden(), "no side menu on the setup screen");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await goHome();
+  assert.ok(await page.locator(".drop-area").isHidden() && await page.locator(".import-btn").isVisible(), "a phone has the Import button");
 
   // ----- A new version: offered, hidden during a quiz, and other apps' caches are left alone -----
   await page.evaluate(async () => { await navigator.serviceWorker.ready; await caches.open("field-guide-v1"); });

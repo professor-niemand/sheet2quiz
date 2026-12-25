@@ -6,6 +6,8 @@
  *   2. a search box, from SEARCH_FROM libraries
  *   3. how many cards are to review, if any, with Practise to ask them all, mixed
  *   4. the libraries, most recently used first, each with a bar of its card states
+ * On a wide screen the search box sits beside the title, the libraries are in two columns, and a
+ * drop area under them takes the place of the Import button (style.css decides which shows).
  * Without libraries: how it works, Import, and "Try a sample".
  *
  * Opens: "setup" (tap a library), "import" (chosen or dropped files), "quiz" (Practise).
@@ -128,7 +130,8 @@ async function home() {
     e.target.value = ""; // so choosing the same file again after an error works
     if (files.length) startImport(files);
   } });
-  const importButton = h("button", { type: "button", class: "primary", onclick: () => picker.click() }, icon("plus"), "Import");
+  const openPicker = () => picker.click();
+  const importButton = h("button", { type: "button", class: "primary import-btn", onclick: openPicker }, icon("plus"), "Import");
 
   const title = h("h1", {}, "Libraries");
   const lead = h("p", { class: "lead" }, "Turn a spreadsheet into a quiz. Everything stays on this device.");
@@ -143,8 +146,10 @@ async function home() {
     rows.set(lib.id, libraryRow(lib, counts(found?.states), used.get(lib.id)));
   }
   const { box, list } = libraryList(libs, rows);
-  mount(h("div", { class: "page-head" }, title, importButton), picker,
-    box, reviewBanner(reviewDeck(studied)), legend(), list);
+  // A button, so that the drop area also works with a click or the keyboard.
+  const dropArea = h("button", { type: "button", class: "drop-area", onclick: openPicker }, icon("upload"), "Drop spreadsheets here, or choose files");
+  mount(h("div", { class: "page-head" }, title, importButton, box), picker,
+    reviewBanner(reviewDeck(studied)), legend(), list, dropArea);
 }
 
 register("home", home);

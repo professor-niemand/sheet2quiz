@@ -37,11 +37,11 @@ import "./views/session.js";
 import "./views/settings.js";
 import "./views/help.js";
 
-// ----- Bottom bar and Exit -----
+// ----- Bottom bar (a side menu on wide screens) and Exit -----
 /** One button of the bottom bar. ui.js (setNav) marks the current one, using data-place. */
 const place = (name, iconName, label) => h("button", { type: "button", "data-place": name, onclick: () => go(name) },
   h("span", { class: "nav-icon" }, icon(iconName, 22)), label);
-document.getElementById("nav").append(place("home", "libraries", "Libraries"), place("progress", "chart", "Progress"), place("settings", "settings", "Settings"));
+document.getElementById("nav").append(h("p", { class: "brand" }, "Sheet2Quiz"), place("home", "libraries", "Libraries"), place("progress", "chart", "Progress"), place("settings", "settings", "Settings"));
 
 // Exit shows during a quiz only (see setExit in ui.js). It only needs its label here.
 document.getElementById("exitBtn").replaceChildren(icon("exit", 18), h("span", {}, "Exit"));

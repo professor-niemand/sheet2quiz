@@ -87,13 +87,15 @@ let showing = null; // the message on screen now
 /**
  * Show a short message at the bottom of the screen for a few seconds. It replaces the one
  * showing. `action` adds a button: { label, run, time }, with `time` in milliseconds. A message
- * with a button stays while it is pointed at or has focus.
+ * with a button stays while it is pointed at or has focus. It goes first in the page, so that
+ * Shift+Tab from a screen's heading reaches it in time.
  */
 export function toast(msg, action) {
   showing?.remove();
   const t = showing = h("div", { class: "toast", role: "status" }, msg);
   if (action) t.append(h("button", { type: "button", onclick: () => { t.remove(); action.run(); } }, action.label));
-  document.body.append(t);
+  if (action) document.body.prepend(t);
+  else document.body.append(t);
   const hide = () => {
     if (action && t.matches(":hover, :focus-within")) setTimeout(hide, 1000);
     else t.remove();
