@@ -1,0 +1,112 @@
+/**
+ * stats.test.mjs: unit tests for web/js/stats.js, which works out averages and card states
+ * from past quizzes. Run with: npm test
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards } from "../web/js/stats.js";
+
+const lib = { id: "lib1", name: "Capitals", createdAt: 1, headers: ["Country", "Capital", "Continent"],
+  rows: [["France", "Paris", "Europe"], ["Spain", "Madrid", "Europe"], ["Japan", "Tokyo", "Asia"], ["Peru", "Lima", "America"]] };
+const opts = { qCol: 0, aCol: 1 };
+const all = [0, 1, 2, 3];
+
+/** A saved quiz with answers. `results` maps row index to right (true) or wrong (false). */
+const session = (date, results, extra = {}) => ({ id: "s" + date, libraryId: "lib1", date, qCol: 0, aCol: 1, qName: "Country", aName: "Capital", kind: "quiz",
+  answers: Object.entries(results).map(([row, ok]) => ({ key: cardKey(lib, opts, row), ok, picked: "x" })), missed: [], ...extra });
+
+/** A quiz saved before v0.7: no kind and no answers, only the missed row numbers. */
+const oldSession = (date, missed, extra = {}) => {
+  const { kind, answers, ...old } = session(date, {}, { missed, ...extra });
+  return old;
+};
+
+// ---------- Kinds of quiz (7b) ----------
+
+test("old sessions without a kind count as a quiz", () => {
+  assert.equal(kindOf({}), "quiz");
+  assert.equal(kindOf({ kind: "retry" }), "retry");
+});
+
+test("average, best and count use only quizzes, not retries or reviews", () => {
+  const list = [{ percent: 75 }, { percent: 50, kind: "quiz" }, { percent: 100, kind: "retry" }, { percent: 0, kind: "review" }];
+  assert.equal(onlyQuizzes(list).length, 2);
+  assert.deepEqual(quizSummary(list), { count: 2, average: 63, best: 75 });
+});
+
+test("without any quiz there is no average or best score, rather than 0", () => {
+  assert.deepEqual(quizSummary([{ percent: 100, kind: "retry" }]), { count: 0, average: null, best: null });
+});
+
+test("latestQuiz finds the newest quiz in any order and skips retries", () => {
+  const list = [{ id: "b", date: 2 }, { id: "c", date: 3, kind: "retry" }, { id: "a", date: 1 }];
+  assert.equal(latestQuiz(list).id, "b");
+  assert.equal(latestQuiz([list[1]]), null);
+});
+
+// ---------- Saved answers (36) ----------
+
+test("a card keeps its key when rows and columns move", () => {
+  const moved = { ...lib, headers: ["Capital", "Country"], rows: [["Lima", "Peru"], ["Paris", "France"]] };
+  assert.equal(cardKey(lib, opts, 0), cardKey(moved, { qCol: 1, aCol: 0 }, 1));
+});
+
+test("a key ignores case and outer spaces in the cells, as the duplicate check does", () => {
+  const typed = { ...lib, rows: [[" france", "PARIS "]] };
+  assert.equal(cardKey(lib, opts, 0), cardKey(typed, opts, 0));
+});
+
+test("different cards never share a key", () => {
+  const keyOf = (headers, row) => cardKey({ headers, rows: [row] }, opts, 0);
+  const keys = [keyOf(["Q", "A"], ["a b", "c"]), keyOf(["Q", "A"], ["a", "b c"]), keyOf(["Q", "A"], ['a","b', "c"]), keyOf(["Q", "A"], ["a", 'b","c']),
+    keyOf(["q", "A"], ["a b", "c"]), keyOf(["Q", "B"], ["a b", "c"])];
+  assert.equal(new Set(keys).size, keys.length);
+  assert.notEqual(cardKey(lib, opts, 0), cardKey(lib, { qCol: 1, aCol: 0 }, 0), "the other direction is another card");
+});
+
+test("savedAnswers stores key, ok and picked, and no row number", () => {
+  assert.deepEqual(savedAnswers(lib, opts, [{ rowIdx: 1, ok: false, picked: "Lima" }]), [{ key: cardKey(lib, opts, 1), ok: false, picked: "Lima" }]);
+});
+
+// ---------- Card states (14a) ----------
+
+test("cards are Known, To review or Not asked yet", () => {
+  assert.deepEqual(groupCards(lib, opts, all, [session(1, { 0: true, 1: false })]), { known: [0], review: [1], unasked: [2, 3] });
+  assert.deepEqual(groupCards(lib, opts, all, []), { known: [], review: [], unasked: all });
+});
+
+test("the last answer decides, whatever the order of the list or the kind of quiz", () => {
+  const list = [session(3, { 1: true }, { kind: "retry" }), session(1, { 0: true, 1: false }), session(2, { 0: false }, { kind: "review" })];
+  assert.deepEqual(groupCards(lib, opts, all, list), { known: [1], review: [0], unasked: [2, 3] });
+});
+
+test("only the given cards are grouped, and only this library and column pair count", () => {
+  const list = [session(1, { 0: true, 1: true }), session(2, { 0: false }, { libraryId: "other" })];
+  assert.deepEqual(groupCards(lib, opts, [0, 2], list), { known: [0], review: [], unasked: [2] });
+  assert.deepEqual(groupCards(lib, { qCol: 1, aCol: 0 }, all, list).unasked, all);
+});
+
+test("old sessions: missed cards are To review and nothing else is Known", () => {
+  assert.deepEqual(groupCards(lib, opts, all, [oldSession(1, [2])]), { known: [], review: [2], unasked: [0, 1, 3] });
+});
+
+test("old and new sessions together: the newest answer wins", () => {
+  assert.deepEqual(groupCards(lib, opts, all, [oldSession(1, [2, 3]), session(2, { 2: true })]), { known: [2], review: [3], unasked: [0, 1] });
+  assert.deepEqual(groupCards(lib, opts, all, [oldSession(3, [2]), session(2, { 2: true })]).review, [2]);
+});
+
+test("old sessions that no longer fit the library are ignored", () => {
+  const list = [oldSession(1, [99]), oldSession(2, [0], { qName: "Land" }), oldSession(3, [0], { aCol: 9 })];
+  assert.deepEqual(groupCards(lib, opts, all, list).unasked, all);
+});
+
+test("row numbers are not used when a session has answers", () => {
+  assert.deepEqual(groupCards(lib, opts, all, [session(1, { 0: false }, { missed: [3] })]), { known: [], review: [0], unasked: [1, 2, 3] });
+});
+
+test("200,000 cards are grouped quickly", () => {
+  const big = { ...lib, rows: Array.from({ length: 200000 }, (_, i) => ["q" + i, "a" + i, ""]) };
+  const start = Date.now();
+  assert.equal(groupCards(big, opts, big.rows.map((_, i) => i), [oldSession(1, [5])]).unasked.length, 199999);
+  assert.ok(Date.now() - start < 3000);
+});

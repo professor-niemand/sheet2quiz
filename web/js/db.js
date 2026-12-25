@@ -4,7 +4,8 @@
  * Storage is the browser's IndexedDB (inside the Android app, the WebView's).
  * Two stores:
  *   libraries  one record per imported spreadsheet   { id, name, headers, rows, createdAt }
- *   sessions   one record per finished quiz           { id, libraryId, date, total, correct, percent, missed, ... }
+ *   sessions   one record per finished quiz           { id, libraryId, date, kind, total, correct, percent,
+ *                                                       missed, answers, ... }   (see stats.js)
  *
  * The database keeps its original internal name "flashcards" (from an early build) so
  * libraries saved by older versions still load. Do not rename it.

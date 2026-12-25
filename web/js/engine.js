@@ -11,7 +11,7 @@
  *   card     = one row of a library (referred to by its row index, "rowIdx").
  *   qCol/aCol = the column indexes chosen as question and answer.
  *
- * Exports: norm, shuffle, normalizeTable, guessColumns, questionCount, columnValues,
+ * Exports: norm, key, shuffle, normalizeTable, guessColumns, questionCount, columnValues,
  *          filterValues, valueLabel, findCards, selectCards, buildQuestion, columnsToShow,
  *          isCorrect, summarise
  */
@@ -20,7 +20,7 @@
 export const norm = (v) => String(v ?? "").trim();
 
 /** Comparison key: answers match regardless of case and surrounding spaces. */
-const key = (v) => norm(v).toLowerCase();
+export const key = (v) => norm(v).toLowerCase();
 
 /**
  * Fisher-Yates shuffle. Returns a new array and leaves the input alone.

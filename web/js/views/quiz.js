@@ -9,17 +9,20 @@
  * the "results" screen opens. If saving fails, the results still open, with a warning.
  * The Exit button in the app bar leaves immediately and saves nothing.
  *
- * Receives: lib, opts, ids
+ * Receives: lib, opts, ids, kind
  *   opts = { qCol, aCol, filters, showCols }   (from the setup screen)
  *   ids  = row indexes of the cards to ask, already shuffled
+ *   kind = "quiz" (default), "retry" or "review"; saved with the result (see stats.js)
  * Opens: "results" at the end, "home" if the user exits. Registered as "quiz".
  */
 import { h, mount, setExit } from "../ui.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
 import { buildQuestion, isCorrect, summarise } from "../engine.js";
+import { savedAnswers } from "../stats.js";
 
-function quiz(lib, opts, ids) {
+/** Run one quiz from the first question to the results. */
+function quiz(lib, opts, ids, kind = "quiz") {
   const answers = []; // [{ rowIdx, picked, ok }] filled in as the user answers
   let i = 0;          // position of the current question in `ids`
   let finished = false; // true once the results are being saved
@@ -81,11 +84,12 @@ function quiz(lib, opts, ids) {
     finished = true;
     const s = summarise(answers);
     const session = {
-      id: db.uid(), libraryId: lib.id, date: Date.now(),
+      id: db.uid(), libraryId: lib.id, date: Date.now(), kind,
       qCol: opts.qCol, aCol: opts.aCol, qName: lib.headers[opts.qCol], aName: lib.headers[opts.aCol],
       // The filters used, with column names (not indexes) so history stays readable.
       filters: (opts.filters ?? []).map((f) => ({ col: lib.headers[f.col], values: f.values })),
       ...s, // total, correct, percent, missed
+      answers: savedAnswers(lib, opts, answers),
     };
     let warning = null;
     try { await db.saveSession(session); } catch (err) { warning = `This result is not in your history. ${err.message}`; }

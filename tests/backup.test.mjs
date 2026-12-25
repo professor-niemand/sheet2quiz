@@ -72,3 +72,18 @@ test("parseBackup: unknown fields are dropped at every level", () => {
   const text = file([library({ evil: 1 })], [session({ evil: 1, filters: [{ col: "Country", values: ["France"], evil: 1 }] })]);
   assert.deepEqual(parseBackup(text), { libraries: [library()], sessions: [session()] });
 });
+
+test("parseBackup: the kind of quiz and its answers are kept", () => {
+  const answers = [{ key: '["Country","Capital","france","paris"]', ok: true, picked: "Paris" }, { key: "k", ok: false, picked: "Lima" }];
+  const list = ["quiz", "retry", "review"].map((kind, i) => session({ id: "s" + i, kind, answers }));
+  assert.deepEqual(parseBackup(file([library()], list)).sessions, list);
+});
+
+test("parseBackup: wrong kinds and answers are refused, unknown fields in an answer dropped", () => {
+  const good = { key: "k", ok: true, picked: "Paris" };
+  for (const kind of ["exam", 1, null, "toString"]) refused(file([library()], [session({ kind })]), /Quiz result 1.*kind/);
+  for (const answers of [null, {}, "x", [null], [{ ...good, key: "" }], [{ ...good, key: 1 }], [{ ...good, ok: "true" }], [{ ...good, picked: undefined }]]) {
+    refused(file([library()], [session({ answers })]), /Quiz result 1.*answers/);
+  }
+  assert.deepEqual(parseBackup(file([library()], [session({ answers: [{ ...good, evil: 1 }] })])).sessions[0].answers, [good]);
+});

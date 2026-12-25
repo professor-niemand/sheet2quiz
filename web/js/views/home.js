@@ -18,6 +18,7 @@ import { icon } from "../icons.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
 import { parseFile } from "../parse.js";
+import { onlyQuizzes } from "../stats.js";
 
 // What to tell the user about the browser's storage promise (see db.protectStorage).
 const STORAGE_TEXT = {
@@ -50,10 +51,10 @@ function actionRow(iconName, title, hint, onclick, primary = false) {
     h("span", { class: "action-text" }, h("strong", {}, title), h("span", { class: "hint" }, hint)));
 }
 
-/** Map of libraryId -> percent score of that library's most recent quiz. */
+/** Map of libraryId -> percent score of that library's most recent quiz. Retries do not count. */
 function latestScores(sessions) {
   const latest = new Map();
-  for (const s of sessions) {
+  for (const s of onlyQuizzes(sessions)) {
     const cur = latest.get(s.libraryId);
     if (!cur || s.date > cur.date) latest.set(s.libraryId, s);
   }

@@ -6,7 +6,8 @@
 // button, results, history, the theme button, loading again while offline, empty cells being
 // left off the card, guessed columns, the remembered question count, blank cells in filters, fair
 // options, repeated cards, one saved result per quiz, bad and good backups, failed saves, deleting a library,
-// and import warnings, Windows-1252 files and line breaks inside cells.
+// import warnings, Windows-1252 files and line breaks inside cells, and retries that are saved with
+// their answers but left out of the averages.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -336,6 +337,38 @@ try {
   await goHome();
   await warning.getByRole("button", { name: /^Close/ }).click();
   await warning.waitFor({ state: "detached" });
+
+  // ----- A retry is saved and labelled, but does not change the average, best or last score -----
+  /** Answer the question on screen, right or wrong on purpose, and continue. */
+  const answer = async (right) => {
+    await page.waitForSelector(".option");
+    const correct = { one: "uno", two: "dos" }[await page.locator(".question").innerText()];
+    await page.locator(".option", right ? { hasText: correct } : { hasNotText: correct }).first().click();
+    await page.locator("#nextBtn").click();
+  };
+  const lastTime = () => page.locator(".stats > div", { hasText: "Last time" }).locator("dd").innerText();
+  await studyCsv("numbers", "Word,Meaning\none,uno\ntwo,dos\n");
+  await setCount("2");
+  await btn("Start quiz").click();
+  await answer(true);
+  await answer(false);
+  await page.waitForSelector(".score");
+  assert.equal(await lastTime(), "First quiz");
+  await btn("Retry missed").click();
+  await answer(true);
+  await page.locator(".score", { hasText: "1 / 1" }).waitFor();
+  assert.equal(await lastTime(), "50%", "last time is the quiz before the retry");
+  await btn("History").click();
+  await page.waitForSelector("li.session");
+  assert.equal(await page.locator("li.session").count(), 2, "quiz and retry are both listed");
+  assert.deepEqual(await page.locator(".stats dd").allInnerTexts(), ["1", "50%", "50%"], "only the quiz counts");
+  assert.deepEqual(await page.locator("li.session").first().locator(".pill").allInnerTexts(), ["Retry", "100%"]);
+  assert.deepEqual(await page.locator("li.session").last().locator(".pill").allInnerTexts(), ["50%"]);
+  const saved = await page.evaluate(async () => (await (await import("/js/db.js")).allSessions()).sort((a, b) => b.date - a.date)[0]);
+  assert.equal(saved.kind, "retry");
+  assert.deepEqual(saved.answers.map((a) => [typeof a.key, a.ok]), [["string", true]], "answers are saved with a key");
+  await goHome();
+  assert.match(await page.locator("ul.cards > li", { hasText: "numbers" }).innerText(), /Last quiz 50%/, "home shows the quiz, not the retry");
 
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), [], "no console errors");
   console.log("E2E OK");

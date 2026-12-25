@@ -2,7 +2,8 @@
  * views/history.js: every past quiz on one library, newest first.
  *
  * Top: number of quizzes, average and best score, and a small trend line of the latest
- * quizzes. Below: one row per quiz with its date, score and the settings that were used.
+ * quizzes. Retries and reviews do not count there. Below: one row per session of any kind
+ * with its date, score and the settings that were used; retries and reviews carry a label.
  * Stats live only on this device (see db.js); use Back up on the home screen to keep them.
  *
  * Receives: lib. Opens: "home". Registered as "history".
@@ -12,8 +13,10 @@ import { icon } from "../icons.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
 import { valueLabel } from "../engine.js";
+import { kindOf, onlyQuizzes, quizSummary } from "../stats.js";
 
 const TREND_POINTS = 30; // how many of the latest quizzes the trend line covers
+const KIND_LABEL = { retry: "Retry", review: "Review" }; // a normal quiz has no label
 
 /**
  * A simple line of score over time. `oldestFirst` is the sessions in date order.
@@ -42,10 +45,14 @@ function filterText(session) {
   return list.length ? ` Filters: ${list.map((f) => `${f.col} (${f.values.map((v) => valueLabel(f.col, v)).join(", ")})`).join("; ")}.` : "";
 }
 
+/** A percentage, or "None" when there is no quiz to work it out from. */
+const percentText = (p) => (p === null ? "None" : `${p}%`);
+
+/** Render the history screen. */
 async function history(lib) {
   const list = (await db.listSessions(lib.id)).sort((a, b) => b.date - a.date); // newest first
-  const avg = list.length ? Math.round(list.reduce((n, x) => n + x.percent, 0) / list.length) : 0;
-  const best = list.length ? Math.max(...list.map((x) => x.percent)) : 0;
+  const quizzes = onlyQuizzes(list);
+  const { count, average, best } = quizSummary(list);
 
   mount(
     h("button", { type: "button", class: "quiet back", onclick: () => go("home") }, icon("back", 18), "Libraries"),
@@ -55,15 +62,16 @@ async function history(lib) {
           h("button", { type: "button", class: "primary", onclick: () => go("setup", lib) }, icon("play", 18), "Start a quiz"))
       : [
           h("dl", { class: "stats" },
-            h("div", {}, h("dt", {}, "Quizzes"), h("dd", {}, list.length)),
-            h("div", {}, h("dt", {}, "Average"), h("dd", {}, `${avg}%`)),
-            h("div", {}, h("dt", {}, "Best"), h("dd", {}, `${best}%`))),
+            h("div", {}, h("dt", {}, "Quizzes"), h("dd", {}, count)),
+            h("div", {}, h("dt", {}, "Average"), h("dd", {}, percentText(average))),
+            h("div", {}, h("dt", {}, "Best"), h("dd", {}, percentText(best)))),
           // The trend needs oldest first. It is null (and skipped by mount) with fewer than two quizzes.
-          list.length > 1 ? h("p", { class: "muted caption" }, `Score of your last ${Math.min(list.length, TREND_POINTS)} quizzes`) : null,
-          trend([...list].reverse()),
+          count > 1 ? h("p", { class: "muted caption" }, `Score of your last ${Math.min(count, TREND_POINTS)} quizzes`) : null,
+          trend([...quizzes].reverse()),
           h("ul", { class: "cards" }, list.map((x) => h("li", { class: "session" },
             h("div", { class: "lib-head" },
               h("strong", {}, `${x.correct} of ${plural(x.total, "question")}`),
+              KIND_LABEL[kindOf(x)] ? h("span", { class: "pill" }, KIND_LABEL[kindOf(x)]) : null,
               h("span", { class: "pill" }, `${x.percent}%`)),
             h("p", { class: "muted" }, fmtDate(x.date)),
             h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${filterText(x)}`),

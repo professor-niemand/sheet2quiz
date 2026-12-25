@@ -23,6 +23,8 @@ const isTextList = (v) => Array.isArray(v) && v.every(isText);
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0; // also used for row and column numbers
 const isDate = (v) => Number.isFinite(v) && Math.abs(v) <= MAX_DATE;
 const isPercent = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+const isAnswer = (v) => isObject(v) && isId(v.key) && typeof v.ok === "boolean" && isText(v.picked);
+const isKind = (v) => ["quiz", "retry", "review"].includes(v);
 const isFilter = (v) => isObject(v) && isText(v.col) && isTextList(v.values);
 
 /** Throw a plain message. Every refusal ends by saying that nothing was changed. */
@@ -37,6 +39,9 @@ function check(ok, where, field) {
 
 /** Copy of a filter with only its known fields. */
 const cleanFilter = (f) => ({ col: f.col, values: f.values });
+
+/** Copy of an answer with only its known fields. */
+const cleanAnswer = (a) => ({ key: a.key, ok: a.ok, picked: a.picked });
 
 /** Check one library and return a copy with only the known fields. */
 function cleanLibrary(l, where) {
@@ -66,6 +71,15 @@ function cleanSession(s, where) {
     id: s.id, libraryId: s.libraryId, date: s.date, qCol: s.qCol, aCol: s.aCol, qName: s.qName, aName: s.aName,
     total: s.total, correct: s.correct, percent: s.percent, missed: s.missed,
   };
+  // Quizzes saved before v0.7 have neither of these two (see stats.js for how they are read).
+  if (s.kind !== undefined) {
+    check(isKind(s.kind), where, "kind of quiz");
+    out.kind = s.kind;
+  }
+  if (s.answers !== undefined) {
+    check(Array.isArray(s.answers) && s.answers.every(isAnswer), where, "list of answers");
+    out.answers = s.answers.map(cleanAnswer);
+  }
   // Current versions save a `filters` list. Older ones saved a single `filter`, or null for none.
   if (s.filters !== undefined) {
     check(Array.isArray(s.filters) && s.filters.every(isFilter), where, "filter");

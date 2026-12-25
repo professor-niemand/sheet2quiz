@@ -141,6 +141,7 @@ ul.cards { overflow: hidden; border: 1px solid var(--line); border-radius: var(-
 ul.cards > li { padding: 14px 16px; border-top: 1px solid var(--line-soft); }
 ul.cards > li:first-child { border-top: 0; }
 .lib-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lib-head > :first-child { margin-right: auto; } /* keeps labels such as "Retry" next to the score */
 .lib-name { overflow-wrap: anywhere; font-size: 1.0625rem; }
 .lib-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pill { flex: none; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }

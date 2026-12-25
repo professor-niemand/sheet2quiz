@@ -12,6 +12,7 @@
 import { h, svgEl, mount, plural } from "../ui.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
+import { kindOf, latestQuiz } from "../stats.js";
 
 /** A circular score meter. `percent` is 0 to 100. The numbers are overlaid by the caller. */
 function ring(percent) {
@@ -28,12 +29,14 @@ const stat = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, valu
 
 /** Render the results screen. */
 async function results(lib, s, opts, warning = null) {
-  // Previous quiz on this library, for the "Last time" figure. The score must show even when
+  // Previous quiz on this library, for the "Last time" figure. Retries do not count.
+  // The score must show even when
   // storage has stopped working, so a failed read only leaves this figure unknown.
   let lastTime = "Unknown";
   try {
-    const past = (await db.listSessions(lib.id)).filter((x) => x.id !== s.id).sort((a, b) => b.date - a.date);
-    lastTime = past.length ? `${past[0].percent}%` : "First quiz";
+    const last = latestQuiz((await db.listSessions(lib.id)).filter((x) => x.id !== s.id));
+    // A retry without a quiz before it happens when saving that quiz failed.
+    lastTime = last ? `${last.percent}%` : kindOf(s) === "quiz" ? "First quiz" : "None";
   } catch { /* keep "Unknown" */ }
 
   mount(
@@ -53,7 +56,7 @@ async function results(lib, s, opts, warning = null) {
       : h("p", { class: "verdict ok" }, "Perfect score."),
     // Secondary actions sit in the page; only the main action is in the sticky bar below.
     h("div", { class: "row" },
-      s.missed.length ? h("button", { type: "button", onclick: () => go("quiz", lib, opts, s.missed) }, "Retry missed") : null,
+      s.missed.length ? h("button", { type: "button", onclick: () => go("quiz", lib, opts, s.missed, "retry") }, "Retry missed") : null,
       h("button", { type: "button", onclick: () => go("history", lib) }, "History"),
       h("button", { type: "button", onclick: () => go("home") }, "Home")),
     h("div", { class: "actionbar" }, h("button", { type: "button", class: "primary big", onclick: () => go("setup", lib) }, "Another round"))

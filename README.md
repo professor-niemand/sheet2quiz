@@ -92,6 +92,7 @@ web/index.html       page shell: app bar, script loading
 web/css/style.css    all styles; themes are CSS variables at the top
 web/js/app.js        entry point, wires the app bar and starts the home screen
 web/js/engine.js     pure quiz logic: selection, answer options, scoring (unit-tested)
+web/js/stats.js      averages and card states from past quizzes (unit-tested)
 web/js/parse.js      CSV/XLSX import
 web/js/db.js         IndexedDB storage, backup/restore, storage protection
 web/js/backup.js     checks a backup file before anything is saved (unit-tested)
