@@ -1,35 +1,32 @@
 /**
- * views/home.js: the first screen.
+ * views/home.js: the Libraries tab, the first screen.
  *
  * Shows, top to bottom:
- *   1. three data actions, each with a one-line hint saying what it does
- *        Import library  add a spreadsheet as a new library
- *        Back up         save all libraries and history to one file
- *        Restore         load such a file again
- *   2. whether the browser has promised not to clear the app's data
- *   Above these, after an import with problems: what to check, until the user closes it
- *   3. the list of imported libraries (Study, History, Delete), or a short how-it-works
- *      guide when there are none yet
+ *   1. Import, which adds a spreadsheet as a new library
+ *   2. after an import with problems: what to check, until the user closes it
+ *   3. a search box, from SEARCH_FROM libraries
+ *   4. how many cards are to review, if any
+ *   5. the libraries, most recently used first, each with a bar of its card states
+ * Without libraries: how it works, Import, and "Try a sample".
  *
- * Opens: "setup" (Study) and "history" (History). Registered as "home".
+ * Opens: "setup" (tap a library). Registered as "home".
  */
-import { h, mount, toast, download, plural } from "../ui.js";
+import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
-import { go, register } from "../router.js";
+import { go, refresh, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
 import { parseFile } from "../parse.js";
-import { onlyQuizzes } from "../stats.js";
+import { findCards, guessColumns } from "../engine.js";
+import { groupCards } from "../stats.js";
+import { tileLetters, tileColour, lastUsed, sortByUse, searchLibraries, dayText } from "../library.js";
 
-// What to tell the user about the browser's storage promise (see db.protectStorage).
-const STORAGE_TEXT = {
-  protected: "Your browser will not clear this data automatically. Back up now and then anyway.",
-  unprotected: "Your browser may clear this data if the device runs low on space. Back up regularly to keep your history safe.",
-  unknown: "Back up regularly to keep your libraries and history safe.",
-};
+const SEARCH_FROM = 6; // a shorter list is quicker to look through than to search
+const SAMPLE = "samples/world-capitals.csv"; // part of the app, so it is there offline too
 
 // What to check after an import: library id -> { name, warnings }. Kept here, not in the
 // screen, so a message survives redraws and moving between screens until it is closed.
 const notices = new Map();
+let searchText = ""; // kept here for the same reason
 
 /** The message listing one import's warnings, with a button that closes it. */
 function notice(id, { name, warnings }) {
@@ -41,117 +38,139 @@ function notice(id, { name, warnings }) {
   return box;
 }
 
-/**
- * One row of the actions panel: icon, bold title, and a hint line under it.
- * `primary` highlights the main action (importing).
- */
-function actionRow(iconName, title, hint, onclick, primary = false) {
-  return h("button", { type: "button", class: "action" + (primary ? " primary-action" : ""), onclick },
-    h("span", { class: "action-icon" }, icon(iconName)),
-    h("span", { class: "action-text" }, h("strong", {}, title), h("span", { class: "hint" }, hint)));
-}
+// ---------- Importing ----------
 
-/** Map of libraryId -> percent score of that library's most recent quiz. Retries do not count. */
-function latestScores(sessions) {
-  const latest = new Map();
-  for (const s of onlyQuizzes(sessions)) {
-    const cur = latest.get(s.libraryId);
-    if (!cur || s.date > cur.date) latest.set(s.libraryId, s);
-  }
-  return new Map([...latest].map(([id, s]) => [id, s.percent]));
-}
-
-/** Save everything to one backup file. */
-async function backUp() {
+/** Save a spreadsheet file as a new library. Shows a message when that fails. */
+async function importFile(file) {
   try {
-    await download(`sheet2quiz-backup-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), "application/json");
-    toast("Backup ready");
+    const [{ headers, rows, warnings }] = (await parseFile(file)).sheets; // the first sheet
+    const lib = { id: db.uid(), name: file.name.replace(/\.[^.]+$/, ""), headers, rows, createdAt: Date.now() };
+    await db.saveLibrary(lib);
+    if (warnings.length) notices.set(lib.id, { name: lib.name, warnings });
+    searchText = ""; // or the new library could be hidden by an old search
+    await db.protectStorage(); // a good moment to ask: the user now has something worth keeping
+    toast(`Imported ${lib.name}: ${plural(rows.length, "card")}`);
+    refresh("home");
   } catch (err) { toast(err.message); }
 }
 
-/** Ask for confirmation, then delete a library with its history and redraw the screen. */
-async function removeLibrary(lib) {
-  if (!confirm(`Delete "${lib.name}" and its history? This cannot be undone. Back up first if you are unsure.`)) return;
-  try { await db.deleteLibrary(lib.id); } catch { return toast(`"${lib.name}" could not be deleted. Nothing was changed.`); }
-  notices.delete(lib.id);
-  home();
+/** Import the example that comes with the app. */
+async function trySample() {
+  let blob;
+  try {
+    const response = await fetch(SAMPLE); // our own file, answered from the offline cache
+    if (!response.ok) throw new Error(response.statusText);
+    blob = await response.blob();
+  } catch { return toast("The sample could not be loaded. Try again when you are online."); }
+  await importFile(new File([blob], "World capitals.csv"));
 }
 
-/** Render the home screen. */
+// ---------- The list ----------
+
+/**
+ * The states of a library's cards, { known, review, unasked } as numbers, or null when it was
+ * never studied. Uses the question and answer columns chosen last on the setup screen.
+ */
+function cardStates(lib, sessions) {
+  if (!sessions.some((s) => s.libraryId === lib.id)) return null; // saves reading every row
+  const saved = db.loadChoices(lib.id), guess = guessColumns(lib.headers);
+  const column = (value, other) => (Number.isInteger(value) && value >= 0 && value < lib.headers.length ? value : other);
+  const opts = { qCol: column(saved.qCol, guess.qCol), aCol: column(saved.aCol, guess.aCol) };
+  const { known, review, unasked } = groupCards(lib, opts, findCards(lib, opts).ids, sessions);
+  return { known: known.length, review: review.length, unasked: unasked.length };
+}
+
+/** The bar of a library: one part per card state, as wide as its number of cards. */
+function stateBar(states) {
+  const bar = h("span", { class: "states", role: "img",
+    "aria-label": states ? `${states.known} known, ${states.review} to review, ${states.unasked} not asked yet` : "No cards asked yet" });
+  for (const [name, count] of Object.entries(states ?? {})) {
+    if (!count) continue;
+    const part = h("span", { class: `state-${name}` });
+    part.style.flexGrow = count; // the security rule blocks style attributes, but not this
+    bar.append(part);
+  }
+  return bar;
+}
+
+/** One library: tile, name, bar, size and when it was last used. The whole row opens its setup. */
+function libraryRow(lib, states, usedAt) {
+  return h("li", {}, h("button", { type: "button", class: "lib", onclick: () => go("setup", lib) },
+    h("span", { class: `tile tile-${tileColour(lib.id)}`, "aria-hidden": "true" }, tileLetters(lib.name)),
+    h("span", { class: "lib-text" },
+      h("strong", { class: "lib-name" }, lib.name),
+      stateBar(states),
+      h("span", { class: "hint" }, `${plural(lib.rows.length, "card")} · ${usedAt ? dayText(usedAt) : "Not started"}`)),
+    icon("next")));
+}
+
+/** "12 cards to review", or null when there are none. */
+const reviewBanner = (count) => (!count ? null : h("div", { class: "review-banner" }, icon("review", 24),
+  h("div", {}, h("strong", {}, `${plural(count, "card")} to review`), h("p", {}, "Missed the last time you were asked"))));
+
+/** What the three colours of the bars mean. */
+const legend = () => h("p", { class: "legend" },
+  [["known", "Known"], ["review", "To review"], ["unasked", "Not asked yet"]].map(([name, label]) => h("span", {}, h("span", { class: `dot state-${name}` }), label)));
+
+/** The search box and the list it narrows. Only the list is redrawn while typing. */
+function libraryList(libs, rows) {
+  const list = h("ul", { class: "libs" });
+  const nothing = h("p", { class: "muted", role: "status" });
+  const searching = libs.length >= SEARCH_FROM;
+  const show = () => {
+    const found = searching ? searchLibraries(libs, searchText) : libs;
+    list.replaceChildren(...found.map((lib) => rows.get(lib.id)));
+    nothing.textContent = found.length ? "" : "No library has that name.";
+  };
+  show();
+  const box = searching ? h("div", { class: "search" }, icon("search"),
+    h("input", { type: "search", id: "search", placeholder: "Search libraries", "aria-label": "Search libraries", value: searchText,
+      oninput: (e) => { searchText = e.target.value; show(); } })) : null;
+  return { box, list: [list, nothing] };
+}
+
+/** What a new user sees: the three steps, Import, and the sample. */
+const firstSteps = (importButton) => h("div", { class: "panel" },
+  h("h2", {}, "How it works"),
+  // A real sequence, so a numbered list is the right element.
+  h("ol", { class: "steps" },
+    h("li", {}, "Import a spreadsheet (CSV or XLSX). The first row must hold your column names."),
+    h("li", {}, "Choose which column is the question and which is the answer."),
+    h("li", {}, "Answer multiple-choice questions and see the full card after each one.")),
+  h("div", { class: "row" }, importButton, h("button", { type: "button", onclick: trySample }, icon("play", 18), "Try a sample")));
+
+/** Render the Libraries tab. */
 async function home() {
-  const [libs, sessions, storage] = await Promise.all([db.listLibraries(), db.allSessions(), db.storageStatus()]);
-  libs.sort((a, b) => b.createdAt - a.createdAt); // newest first
-  const scores = latestScores(sessions);
+  const left = leaveCheck();
+  const [all, sessions] = await Promise.all([db.listLibraries(), db.allSessions()]);
+  if (left()) return;
+  const libs = sortByUse(all, sessions);
+  for (const id of notices.keys()) if (!libs.some((l) => l.id === id)) notices.delete(id); // deleted meanwhile
 
-  // Hidden file pickers; the action rows below open them.
-  const importInput = h("input", { type: "file", accept: ".csv,.tsv,.txt,.xlsx", hidden: true, onchange: async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
+  // Hidden file picker; the Import button opens it.
+  const picker = h("input", { type: "file", accept: ".csv,.tsv,.txt,.xlsx", hidden: true, onchange: (e) => {
+    const file = e.target.files[0];
     e.target.value = ""; // so choosing the same file again after an error works
-    try {
-      const [{ headers, rows, warnings }] = (await parseFile(f)).sheets; // the first sheet
-      const lib = { id: db.uid(), name: f.name.replace(/\.[^.]+$/, ""), headers, rows, createdAt: Date.now() };
-      await db.saveLibrary(lib);
-      if (warnings.length) notices.set(lib.id, { name: lib.name, warnings });
-      await db.protectStorage(); // a good moment to ask: the user now has something worth keeping
-      toast(`Imported ${lib.name}: ${plural(rows.length, "card")}`);
-      home();
-    } catch (err) { toast(err.message); }
+    if (file) importFile(file);
   } });
+  const importButton = h("button", { type: "button", class: "primary", onclick: () => picker.click() }, icon("plus"), "Import");
 
-  const restoreInput = h("input", { type: "file", accept: ".json", hidden: true, onchange: async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    e.target.value = ""; // so choosing the same file again after an error works
-    try { await db.importAll(await f.text()); toast("Backup restored"); home(); } catch (err) { toast(err.message); }
-  } });
+  const title = h("h1", {}, "Libraries");
+  const lead = h("p", { class: "lead" }, "Turn a spreadsheet into a quiz. Everything stays on this device.");
+  if (!libs.length) return mount(title, lead, firstSteps(importButton), picker);
 
-  // Status line, with a button to ask again when the browser has not agreed yet.
-  const storageLine = h("div", { class: "status" }, icon("shield", 16),
-    h("p", {}, STORAGE_TEXT[storage]),
-    storage === "unprotected"
-      ? h("button", { type: "button", class: "quiet small", onclick: async () => {
-          const r = await db.protectStorage();
-          toast(r === "protected" ? "Storage protected" : "Your browser did not agree. Use Back up instead.");
-          home();
-        } }, "Ask browser to protect it")
-      : null);
-
-  // Library list, or the how-it-works guide when empty.
-  const body = libs.length === 0
-    ? h("div", { class: "panel" },
-        h("h2", {}, "How it works"),
-        // A real sequence, so a numbered list is the right element.
-        h("ol", { class: "steps" },
-          h("li", {}, "Import a spreadsheet. The first row must hold your column names."),
-          h("li", {}, "Choose which column is the question and which is the answer."),
-          h("li", {}, "Answer multiple-choice questions and see the full card after each one.")))
-    : h("ul", { class: "cards" }, libs.map((l) => h("li", { class: "lib" },
-        h("div", { class: "lib-head" },
-          h("strong", { class: "lib-name" }, l.name),
-          scores.has(l.id) ? h("span", { class: "pill", title: "Score of your most recent quiz" }, `Last quiz ${scores.get(l.id)}%`) : null),
-        h("p", { class: "muted" }, `${plural(l.rows.length, "card")}, ${plural(l.headers.length, "column")}`),
-        h("div", { class: "lib-actions" },
-          h("button", { type: "button", class: "primary", onclick: () => go("setup", l) }, icon("play", 18), "Study"),
-          h("button", { type: "button", onclick: () => go("history", l) }, icon("chart", 18), "History"),
-          h("button", { type: "button", class: "icon-only danger", title: "Delete this library and its history", "aria-label": `Delete ${l.name}`,
-            onclick: () => removeLibrary(l) }, icon("trash", 18)))
-      )));
-
-  mount(
-    h("h1", {}, "Your libraries"),
-    h("p", { class: "lead" }, "Turn a spreadsheet into a quiz. Everything stays on this device."),
+  const used = lastUsed(sessions);
+  const rows = new Map();
+  let toReview = 0;
+  for (const lib of libs) {
+    const states = cardStates(lib, sessions);
+    toReview += states?.review ?? 0;
+    rows.set(lib.id, libraryRow(lib, states, used.get(lib.id)));
+  }
+  const { box, list } = libraryList(libs, rows);
+  mount(h("div", { class: "page-head" }, title, importButton), picker,
     [...notices].map(([id, n]) => notice(id, n)),
-    h("section", { "aria-label": "Files" },
-      h("div", { class: "actions" },
-        actionRow("upload", "Import library", "Add a CSV or XLSX spreadsheet as a new library.", () => importInput.click(), true),
-        actionRow("download", "Back up", "Save all libraries and your history to one file.", backUp),
-        actionRow("restore", "Restore", "Load a backup file to bring libraries and history back.", () => restoreInput.click())),
-      storageLine),
-    importInput, restoreInput,
-    body,
-    h("p", { class: "footnote muted" }, "Open source, MIT licence. No accounts, no tracking.")
-  );
+    box, reviewBanner(toReview), legend(), list);
 }
 
 register("home", home);

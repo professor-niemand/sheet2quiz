@@ -4,7 +4,7 @@
  * Nothing here knows about quizzes or libraries. It only builds DOM, shows messages
  * and saves files, so views stay short and readable.
  *
- * Exports: h, svgEl, mount, setExit, toast, download, fmtDate, plural
+ * Exports: h, svgEl, mount, setExit, setNav, toast, download, fmtDate, plural
  */
 
 const root = document.getElementById("app"); // every view renders into this element
@@ -54,18 +54,31 @@ export function mount(...nodes) {
 }
 
 /**
- * Show or hide the Exit button in the app bar.
- *   setExit(fn)    show it; clicking it runs fn immediately (no confirmation)
+ * Show or hide the top bar with the Exit button.
+ *   setExit(fn)    show it; clicking Exit runs fn immediately (no confirmation)
  *   setExit(null)  hide it
- * It lives in the sticky app bar, so it stays visible while the page scrolls. While it is
- * showing, the body gets the class "in-quiz" so the stylesheet can make room for it on small
- * screens. The quiz screen turns it on; the router turns it off whenever another screen opens.
+ * The bar is sticky, so Exit stays visible while the page scrolls. While it is showing, the
+ * body has the class "in-quiz", which also hides the "New version ready" bar. The quiz screen
+ * turns it on; the router turns it off whenever another screen opens.
  */
 export function setExit(fn) {
   const btn = document.getElementById("exitBtn");
-  btn.hidden = !fn;
+  document.getElementById("appbar").hidden = !fn;
   btn.onclick = fn || null;
   document.body.classList.toggle("in-quiz", Boolean(fn));
+}
+
+// Which place of the bottom bar each screen belongs to. Screens not listed hide the bar.
+const PLACES = { home: "home", progress: "progress", settings: "settings", help: "settings" };
+
+/** Show the bottom bar with the right place marked, or hide it, for the screen called `name`. */
+export function setNav(name) {
+  document.getElementById("nav").hidden = !PLACES[name];
+  document.body.classList.toggle("has-nav", Boolean(PLACES[name])); // makes room for the bar
+  for (const b of document.querySelectorAll("#nav [data-place]")) {
+    if (b.dataset.place === PLACES[name]) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
 }
 
 /** Show a short message at the bottom of the screen for a few seconds. */
@@ -80,6 +93,8 @@ export function toast(msg) {
  * Browsers: a temporary link with the `download` attribute.
  * Android app (Capacitor): the WebView ignores those downloads, so the file is written
  * to the app cache and the system share sheet opens instead.
+ * Returns false when the file was not shared after all. A browser never tells us that, so there
+ * the answer is always true.
  */
 export async function download(name, text, type) {
   const cap = window.Capacitor;
@@ -91,12 +106,14 @@ export async function download(name, text, type) {
     } catch (err) {
       // Closing the share sheet counts as an error on some devices; stay quiet in that case.
       if (!/cancel/i.test(String(err))) toast("Could not share the file: " + err.message);
+      return false;
     }
-    return;
+    return true;
   }
   const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000); // free the temporary URL
+  return true;
 }
 
 /** Format a timestamp for display, in the user's own locale. */

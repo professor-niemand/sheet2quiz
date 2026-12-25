@@ -1,18 +1,21 @@
 /**
- * views/history.js: every past quiz on one library, newest first.
+ * views/history.js: the Progress tab, with every past quiz on one library, newest first.
  *
- * Top: number of quizzes, average and best score, and a small trend line of the latest
- * quizzes. Retries and reviews do not count there. Below: one row per session of any kind
- * with its date, score and the settings that were used; retries and reviews carry a label.
- * Stats live only on this device (see db.js); use Back up on the home screen to keep them.
+ * Top: which library, then its number of quizzes, average and best score, and a small trend
+ * line of the latest quizzes. Retries and reviews do not count there. Below: one row per
+ * session of any kind with its date, score and the settings that were used; retries and
+ * reviews carry a label.
+ * Results live only on this device (see db.js); use Back up in Settings to keep them.
  *
- * Receives: lib. Opens: "home". Registered as "history".
+ * Receives: libraryId (optional; without it, the library used most recently).
+ * Opens: "setup", "home". Registered as "progress".
  */
 import { h, svgEl, mount, fmtDate, plural } from "../ui.js";
 import { icon } from "../icons.js";
-import { go, register } from "../router.js";
+import { go, register, leaveCheck } from "../router.js";
 import * as db from "../db.js";
 import { valueLabel } from "../engine.js";
+import { sortByUse } from "../library.js";
 import { kindOf, onlyQuizzes, quizSummary } from "../stats.js";
 
 const TREND_POINTS = 30; // how many of the latest quizzes the trend line covers
@@ -48,37 +51,50 @@ function filterText(session) {
 /** A percentage, or "None" when there is no quiz to work it out from. */
 const percentText = (p) => (p === null ? "None" : `${p}%`);
 
-/** Render the history screen. */
-async function history(lib) {
-  const list = (await db.listSessions(lib.id)).sort((a, b) => b.date - a.date); // newest first
-  const quizzes = onlyQuizzes(list);
+/** The past quizzes of one library: figures, trend and list. `list` is its sessions, newest first. */
+function pastQuizzes(lib, list) {
   const { count, average, best } = quizSummary(list);
-
-  mount(
-    h("button", { type: "button", class: "quiet back", onclick: () => go("home") }, icon("back", 18), "Libraries"),
-    h("h1", {}, lib.name),
-    list.length === 0
-      ? h("div", { class: "panel" }, h("h2", {}, "No quizzes yet"), h("p", { class: "muted" }, "Finish a quiz and its score will appear here."),
-          h("button", { type: "button", class: "primary", onclick: () => go("setup", lib) }, icon("play", 18), "Start a quiz"))
-      : [
-          h("dl", { class: "stats" },
-            h("div", {}, h("dt", {}, "Quizzes"), h("dd", {}, count)),
-            h("div", {}, h("dt", {}, "Average"), h("dd", {}, percentText(average))),
-            h("div", {}, h("dt", {}, "Best"), h("dd", {}, percentText(best)))),
-          // The trend needs oldest first. It is null (and skipped by mount) with fewer than two quizzes.
-          count > 1 ? h("p", { class: "muted caption" }, `Score of your last ${Math.min(count, TREND_POINTS)} quizzes`) : null,
-          trend([...quizzes].reverse()),
-          h("ul", { class: "cards" }, list.map((x) => h("li", { class: "session" },
-            h("div", { class: "lib-head" },
-              h("strong", {}, `${x.correct} of ${plural(x.total, "question")}`),
-              KIND_LABEL[kindOf(x)] ? h("span", { class: "pill" }, KIND_LABEL[kindOf(x)]) : null,
-              h("span", { class: "pill" }, `${x.percent}%`)),
-            h("p", { class: "muted" }, fmtDate(x.date)),
-            h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${filterText(x)}`),
-            // A <progress>, not a styled element: stored data must never end up in a style attribute.
-            h("progress", { class: "bar", max: 100, value: x.percent, "aria-hidden": "true" }))))
-        ]
-  );
+  if (!list.length) return h("div", { class: "panel" }, h("h2", {}, "No quizzes yet"), h("p", { class: "muted" }, "Finish a quiz and its score will appear here."),
+    h("button", { type: "button", class: "primary", onclick: () => go("setup", lib) }, icon("play", 18), "Start a quiz"));
+  return [
+    h("dl", { class: "stats" },
+      h("div", {}, h("dt", {}, "Quizzes"), h("dd", {}, count)),
+      h("div", {}, h("dt", {}, "Average"), h("dd", {}, percentText(average))),
+      h("div", {}, h("dt", {}, "Best"), h("dd", {}, percentText(best)))),
+    // The trend needs oldest first. It is null (and skipped by mount) with fewer than two quizzes.
+    count > 1 ? h("p", { class: "muted caption" }, `Score of your last ${Math.min(count, TREND_POINTS)} quizzes`) : null,
+    trend(onlyQuizzes(list).reverse()),
+    h("ul", { class: "cards" }, list.map((x) => h("li", { class: "session" },
+      h("div", { class: "session-head" },
+        h("strong", {}, `${x.correct} of ${plural(x.total, "question")}`),
+        KIND_LABEL[kindOf(x)] ? h("span", { class: "pill" }, KIND_LABEL[kindOf(x)]) : null,
+        h("span", { class: "pill" }, `${x.percent}%`)),
+      h("p", { class: "muted" }, fmtDate(x.date)),
+      h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${filterText(x)}`),
+      // A <progress>, not a styled element: stored data must never end up in a style attribute.
+      h("progress", { class: "bar", max: 100, value: x.percent, "aria-hidden": "true" })))),
+  ];
 }
 
-register("history", history);
+/** Render the Progress tab. `picked` is true when the user just chose this library from the list. */
+async function progress(libraryId, picked = false) {
+  const left = leaveCheck();
+  const [all, sessions] = await Promise.all([db.listLibraries(), db.allSessions()]);
+  if (left()) return;
+  const libs = sortByUse(all, sessions);
+  const title = h("h1", {}, "Progress");
+  if (!libs.length) return mount(title, h("div", { class: "panel" }, h("h2", {}, "Nothing here yet"),
+    h("p", { class: "muted" }, "Import a library and finish a quiz. Your scores will appear here."),
+    h("button", { type: "button", class: "primary", onclick: () => go("home") }, "Go to Libraries")));
+
+  const lib = libs.find((l) => l.id === libraryId) ?? libs[0];
+  mount(title,
+    h("label", { class: "field" }, "Library",
+      h("select", { id: "progressLibrary", onchange: (e) => go("progress", e.target.value, true) },
+        libs.map((l) => h("option", { value: l.id, selected: l === lib }, l.name)))),
+    pastQuizzes(lib, sessions.filter((s) => s.libraryId === lib.id).sort((a, b) => b.date - a.date)));
+  // mount() moves focus to the heading. Someone choosing with the arrow keys must stay in the list.
+  if (picked) document.getElementById("progressLibrary").focus();
+}
+
+register("progress", progress);

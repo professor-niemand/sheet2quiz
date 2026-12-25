@@ -1,9 +1,10 @@
 // Browser smoke test: drives the real app in Chromium through the whole user journey.
 // Run with: npm run test:e2e   (needs Playwright with a browser, and python3 for a static server)
 //
-// Covers: import (CSV and XLSX), home actions and hints, several filters that must all match,
+// Covers: the first screen and its sample, import (CSV and XLSX), the bottom bar, Back in the browser, search,
+// the order of the libraries, card states, Settings (backup date, theme, help), several filters that must all match,
 // choosing which columns show after an answer (and remembering all of it), the quiz, the Exit
-// button, results, history, the theme button, loading again while offline, empty cells being
+// button, results, past quizzes, loading again while offline, empty cells being
 // left off the card, guessed columns, the remembered question count, blank cells in filters, fair
 // options, repeated cards, one saved result per quiz, bad and good backups, failed saves, deleting a library,
 // import warnings, Windows-1252 files and line breaks inside cells, and retries that are saved with
@@ -40,6 +41,39 @@ const body = () => page.evaluate(() => getComputedStyle(document.body).backgroun
 const chip = (text) => page.locator(".show-cols .chip", { hasText: text }).locator("input"); // "Show after answering" boxes
 const filter = (n) => page.locator(".filter").nth(n);                                         // n-th filter block
 const available = () => page.locator("p.hint[aria-live=polite]").innerText();                 // "N cards match..."
+
+const rows = page.locator("ul.libs > li");                                                     // the libraries on the first tab
+const row = (name) => page.locator("ul.libs > li", { hasText: name });
+const tab = (place) => page.locator(`#nav [data-place=${place}]`);                              // a button of the bottom bar
+const title = (name) => page.getByRole("heading", { name, exact: true, level: 1 });
+const libCount = () => rows.count();
+
+/** Press the browser's Back button, and give the app a moment to draw. */
+const goBack = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(300); };
+
+/** Open one of the three tabs. Goes back first when the bottom bar is hidden. */
+async function open(place) {
+  for (let i = 0; i < 5 && !(await tab(place).isVisible()); i++) await goBack();
+  await tab(place).click();
+  await title({ home: "Libraries", progress: "Progress", settings: "Settings" }[place]).waitFor();
+  await page.waitForTimeout(200); // pressing the current tab draws it again
+}
+const goHome = () => open("home");
+
+/** Open the setup screen of a library on the first tab. */
+const study = async (library) => { await library.locator("button.lib").click(); await page.waitForSelector("#count"); };
+
+/** Delete a library with the menu on its setup screen. */
+async function removeLibrary(name) {
+  await goHome();
+  const before = await libCount();
+  await study(row(name));
+  await page.locator(".menu summary").click();
+  page.once("dialog", (d) => d.accept());
+  await btn("Delete library").click();
+  await title("Libraries").waitFor();
+  assert.equal(await libCount(), before - 1, "only that library is deleted");
+}
 
 /** In filter block n, leave only the listed values ticked. */
 async function keepOnly(n, wanted) {
@@ -87,24 +121,59 @@ function largeXlsx() {
 
 try {
   await page.goto(`http://localhost:${PORT}/`);
-  await page.waitForSelector(".action"); // the home screen is drawn after the database has loaded
+  await btn("Try a sample").waitFor(); // the screen is drawn after the database has loaded
 
-  // ----- Home: actions, hints, no Export, Exit hidden -----
-  assert.equal(await page.locator(".action").count(), 3, "three actions: import, back up, restore");
-  assert.equal(await page.locator(".action .hint").count(), 3, "every action explains itself");
-  assert.equal(await btn(/export/i).count(), 0, "Export button is gone");
-  assert.ok(await page.locator(".status").count(), "storage status line shown");
+  // ----- First screen: how it works and the sample. No Exit -----
+  assert.equal(await page.locator("ol.steps li").count(), 3, "three steps explained");
+  assert.equal(await page.locator("#search").count(), 0, "no search without libraries");
   assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden outside a quiz");
+  assert.equal(await tab("home").getAttribute("aria-current"), "page");
+  await btn("Try a sample").click();
+  await row("World capitals").waitFor();
+  assert.match(await row("World capitals").innerText(), /10 cards · Not started/);
+  assert.equal(await page.locator(".review-banner").count(), 0, "nothing to review yet");
+
+  // ----- Back in the browser: previous screen; in a quiz the same as Exit -----
+  await tab("settings").click();
+  await title("Settings").waitFor();
+  await btn("Help and file format").click();
+  await title("Help").waitFor();
+  await goBack();
+  await title("Settings").waitFor();
+  await tab("progress").click();
+  await title("Progress").waitFor();
+  await goBack();
+  await title("Libraries").waitFor();
+  await study(row("World capitals"));
+  assert.ok(await page.locator("#nav").isHidden(), "no bottom bar on the setup screen");
+  await btn("Start quiz").click();
+  await page.waitForSelector(".option");
+  assert.ok(await page.locator("#nav").isHidden(), "no bottom bar during a quiz");
+  await goBack();
+  await title("Libraries").waitFor();
+  await page.evaluate(() => history.forward());
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".option").count(), 0, "Forward does not bring the quiz back");
+  await title("Libraries").waitFor();
+  assert.match(await row("World capitals").innerText(), /Not started/, "Back saved nothing");
+  // A reload on an inner screen starts at home, and Back still works afterwards.
+  await study(row("World capitals"));
+  await page.reload();
+  await title("Libraries").waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => history.state.depth), 0, "back at the first history entry");
+  await removeLibrary("World capitals");
+  await btn("Try a sample").waitFor();
 
   // ----- Import a CSV and an XLSX -----
   for (const file of ["samples/world-capitals.csv", "samples/world-capitals.xlsx"]) {
     await page.setInputFiles("input[type=file][accept*=csv]", file);
     await page.waitForTimeout(500);
   }
-  assert.equal(await page.locator("ul.cards > li").count(), 2, "both imports listed");
+  assert.equal(await libCount(), 2, "both imports listed");
 
   // ----- Setup: two filters that must BOTH match -----
-  await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click();
+  await study(rows.first());
   assert.equal(await page.locator(".filter").count(), 0, "no filters to start with");
   assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden on the setup screen");
 
@@ -152,15 +221,15 @@ try {
   await page.waitForSelector(".score");
   assert.equal((await page.locator(".score").innerText()).replace(/\s+/g, " "), "1 / 2");
   assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden again on the results screen");
-  await btn("History").click();
+  await btn("Past quizzes").click();
   await page.waitForSelector("li.session");
   assert.equal(await page.locator("li.session").count(), 1, "one quiz in history");
   const line = await page.locator("li.session").innerText();
   assert.match(line, /Continent \(Europe\); Language \(French, Spanish\)/, "history lists both filters");
 
   // ----- Everything is remembered per library, and can be changed again before the next quiz -----
-  await btn("Libraries").click();
-  await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click();
+  await goHome();
+  await study(rows.first());
   assert.equal(await page.locator(".filter").count(), 2, "both filters remembered");
   assert.match(await available(), /^2 cards match/, "remembered filters still match two cards");
   await page.locator("details.show-panel summary").click();
@@ -175,30 +244,47 @@ try {
   await btn("Start quiz").click();
   await page.waitForSelector(".option");
   await page.locator("#exitBtn").click();
-  await page.getByRole("heading", { name: "Your libraries" }).waitFor(); // home heading, not the quiz's own h1
-  assert.equal(await page.locator("h1").innerText(), "Your libraries", "Exit goes straight home");
+  await title("Libraries").waitFor(); // Exit goes straight to the first tab
   assert.ok(await page.locator("#exitBtn").isHidden());
-  await page.locator("ul.cards > li").first().getByRole("button", { name: "History" }).click();
+  await study(rows.first());
+  await page.locator(".menu summary").click();
+  await btn("Past quizzes").click();
   await page.waitForSelector("li.session");
   assert.equal(await page.locator("li.session").count(), 1, "the exited quiz was not saved");
-  await btn("Libraries").click();
 
-  // ----- Theme button cycles Auto, Light, Dim, Dark and remembers the choice -----
+  // ----- Settings: four themes, and the choice is remembered -----
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? "auto");
+  const pressed = () => page.locator(".themes [aria-pressed=true]").innerText();
+  await open("settings");
   assert.equal(await theme(), "auto");
-  await page.locator("#themeBtn").click(); assert.equal(await theme(), "light");
-  const light = await body();
-  await page.locator("#themeBtn").click(); assert.equal(await theme(), "dim");
-  const dim = await body();
-  await page.locator("#themeBtn").click(); assert.equal(await theme(), "dark");
-  const dark = await body();
-  assert.equal(new Set([light, dim, dark]).size, 3, "three distinct backgrounds");
-  await page.locator("#themeBtn").click(); // back to auto
-  await page.locator("#themeBtn").click(); // light
-  await page.locator("#themeBtn").click(); // dim
+  assert.equal(await pressed(), "Auto");
+  const backgrounds = new Set();
+  for (const name of ["Light", "Dark", "Dim"]) {
+    await page.locator(".themes button", { hasText: name }).click();
+    assert.equal(await theme(), name.toLowerCase());
+    assert.equal(await pressed(), name);
+    backgrounds.add(await body());
+  }
+  assert.equal(backgrounds.size, 3, "three distinct backgrounds");
   await page.reload();
+  await title("Libraries").waitFor();
   assert.equal(await theme(), "dim", "theme persists");
-  assert.match(await page.locator("#themeBtn").innerText(), /Dim/);
+
+  // ----- Settings: the last backup, and "Due" after 14 days with new history -----
+  await open("settings");
+  assert.match(await page.locator(".settings").last().innerText(), /Version \d+\.\d+\.\d+/);
+  assert.match(await page.locator("a.setting").getAttribute("href"), /^https:\/\/github\.com\//);
+  const backupRow = page.locator(".setting", { hasText: "Back up" }).first();
+  assert.match(await backupRow.innerText(), /No backup yet/);
+  assert.equal(await page.locator(".pill.due").count(), 0, "the first quiz was today, so nothing is due");
+  await page.evaluate(() => localStorage.setItem("sheet2quiz-last-backup", String(Date.now() - 15 * 86400000)));
+  await page.reload();
+  await open("settings");
+  assert.match(await backupRow.innerText(), /Last backup 15 days ago\s+Due/);
+  const [file] = await Promise.all([page.waitForEvent("download"), backupRow.click()]);
+  assert.match(file.suggestedFilename(), /^sheet2quiz-backup-.*\.json$/);
+  await page.getByText("Last backup today").waitFor();
+  assert.equal(await page.locator(".pill.due").count(), 0);
 
   // ----- Offline: the service worker must serve the app and the saved data must still be there -----
   await page.reload();
@@ -207,15 +293,16 @@ try {
   await ctx.setOffline(true);
   await page.reload();
   await page.waitForSelector("h1");
-  assert.equal(await page.locator("h1").innerText(), "Your libraries", "loads offline");
-  assert.equal(await page.locator("ul.cards > li").count(), 2, "data present offline");
+  await title("Libraries").waitFor();
+  await rows.first().waitFor();
+  assert.equal(await libCount(), 2, "data present offline");
 
   // ----- Empty cells are left off the card -----
   // The "Notes" cell is empty for hello and the "Example" cell is empty for bye.
   const gappy = "Word,Meaning,Example,Notes\nhello,greeting,Hello there,\nbye,farewell,,Informal\n";
   await page.setInputFiles("input[type=file][accept*=csv]", { name: "gaps.csv", mimeType: "text/csv", buffer: Buffer.from(gappy) });
   await page.waitForTimeout(500);
-  await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click(); // newest library is first
+  await study(rows.first()); // a new library comes first
   await page.fill("#count", "2");
   await btn("Start quiz").click();
   for (let n = 0; n < 2; n++) {
@@ -234,11 +321,9 @@ try {
   // ----- Setup guesses columns by name, remembers the wanted count, and can filter on blank cells -----
   /** Import a CSV given as text and open its setup screen. */
   const studyCsv = async (name, text) => {
-    await page.locator("#brand").click();
-    await page.getByRole("heading", { name: "Your libraries" }).waitFor();
+    await goHome();
     await page.setInputFiles("input[type=file][accept*=csv]", { name: name + ".csv", mimeType: "text/csv", buffer: Buffer.from(text) });
-    await page.locator("ul.cards > li", { hasText: name }).getByRole("button", { name: "Study" }).click();
-    await page.waitForSelector("#count");
+    await study(row(name));
   };
   const count = () => page.locator("#count").inputValue();
   /** Type a question count and leave the box. */
@@ -276,7 +361,7 @@ try {
     else await page.locator("#nextBtn").click();
   }
   await page.waitForSelector(".score");
-  await btn("History").click();
+  await btn("Past quizzes").click();
   await page.waitForSelector("li.session");
   assert.equal(await page.locator("li.session").count(), 1, "one result saved");
   assert.match(await page.locator("li.session").innerText(), /Topic \((A, No Topic|No Topic, A)\)/, "history names the blank value");
@@ -288,22 +373,14 @@ try {
   assert.equal(await page.locator(".option").count(), 0, "no quiz with a single option");
 
   // Remove both libraries again so the counts below stay the same.
-  await page.locator("#brand").click();
-  for (const name of ["phase-two", "one-answer"]) {
-    const row = page.locator("ul.cards > li", { hasText: name });
-    page.once("dialog", (d) => d.accept());
-    await row.getByRole("button", { name: /^Delete/ }).click();
-    await row.waitFor({ state: "detached" });
-  }
+  for (const name of ["phase-two", "one-answer"]) await removeLibrary(name);
 
   // ----- Restore: a bad file changes nothing, also when only its second library is bad -----
-  const libCount = () => page.locator("ul.cards > li").count();
-  const goHome = async () => { await page.locator("#brand").click(); await page.getByRole("heading", { name: "Your libraries" }).waitFor(); };
   const restore = (text) => page.setInputFiles("input[type=file][accept='.json']", { name: "backup.json", mimeType: "application/json", buffer: Buffer.from(text) });
   const oldLib = { id: "old-lib", name: "Old backup", headers: ["Country", "Capital"], rows: [["France", "Paris"], ["Spain", "Madrid"]], createdAt: 1 };
   // An older session: a single `filter` instead of a `filters` list.
   const oldSession = { id: "old-session", libraryId: "old-lib", date: 1, qCol: 0, aCol: 1, qName: "Country", aName: "Capital", filter: { col: "Country", values: ["Spain"] }, total: 2, correct: 1, percent: 50, missed: [1] };
-  await goHome();
+  await open("settings");
   await restore("not json");
   await page.getByText("This is not a Sheet2Quiz backup file. Nothing was changed.").waitFor();
   await restore(JSON.stringify({ version: 1, libraries: [oldLib, { ...oldLib, id: "bad", rows: undefined }], sessions: [] }));
@@ -311,14 +388,28 @@ try {
   await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [{ ...oldSession, percent: "1%;background:url(http://evil.example/x.png)" }] }));
   await page.getByText(/Quiz result 1 has a missing or wrong percent/).waitFor();
   await page.reload();
-  await page.waitForSelector("ul.cards > li");
+  await rows.first().waitFor();
   assert.equal(await libCount(), 3, "bad backups changed nothing");
 
+  // ----- Restore: says what is in the file, and "Cancel" changes nothing -----
+  await open("settings");
+  let question = "";
+  page.once("dialog", (d) => { question = d.message(); d.dismiss(); });
+  await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [oldSession] }));
+  await page.waitForTimeout(300);
+  assert.match(question, /1 library and 1 quiz result\./);
+  await goHome();
+  assert.equal(await libCount(), 3, "nothing restored after Cancel");
+
   // ----- Restore: a good, older file. Its score bar must not use a style attribute -----
+  await open("settings");
+  page.once("dialog", (d) => d.accept());
   await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [oldSession] }));
   await page.getByText("Backup restored").waitFor();
-  const oldRow = page.locator("ul.cards > li", { hasText: "Old backup" });
-  await oldRow.getByRole("button", { name: "History" }).click();
+  const oldRow = row("Old backup");
+  await open("progress");
+  await page.locator("#progressLibrary").selectOption({ label: "Old backup" });
+  await page.locator("li.session", { hasText: "Country (Spain)" }).waitFor();
   await page.waitForSelector("li.session");
   assert.match(await page.locator("li.session").innerText(), /Country \(Spain\)/, "the older single filter is shown");
   assert.equal(await page.locator("progress.bar").evaluate((el) => el.value), 50, "score bar shows 50%");
@@ -336,7 +427,7 @@ try {
   await page.setInputFiles("input[type=file][accept*=csv]", "samples/world-capitals.csv");
   await page.getByText(/^Could not save/).waitFor();
   assert.equal(await libCount(), 4, "a failed import adds nothing");
-  await oldRow.getByRole("button", { name: "Study" }).click();
+  await study(oldRow);
   await page.fill("#count", "1");
   await btn("Start quiz").click();
   await page.locator(".option").first().click();
@@ -348,11 +439,8 @@ try {
   // ----- Deleting a library also removes its history and its remembered settings -----
   const remembered = () => page.evaluate(() => localStorage.getItem("last:old-lib"));
   assert.ok(await remembered(), "settings were remembered");
-  await goHome();
-  page.once("dialog", (d) => d.accept());
-  await oldRow.getByRole("button", { name: /^Delete/ }).click();
-  await oldRow.waitFor({ state: "detached" });
-  assert.equal(await libCount(), 3, "only that library is deleted");
+  await removeLibrary("Old backup");
+  assert.equal(await libCount(), 3);
   assert.equal(await remembered(), null, "its settings are gone");
 
   // ----- Reading files: Windows-1252, warnings that stay until closed, line breaks on the card -----
@@ -365,7 +453,7 @@ try {
   assert.match(await warning.innerText(), /likely answer column/);
   await page.waitForTimeout(4000); // longer than a toast lasts
   assert.ok(await warning.isVisible(), "the warning stays");
-  await page.locator("ul.cards > li", { hasText: "messy" }).getByRole("button", { name: "Study" }).click();
+  await study(row("messy"));
   await page.fill("#count", "2");
   await btn("Start quiz").click();
   for (let n = 0; n < 2; n++) {
@@ -400,7 +488,7 @@ try {
   await answer(true);
   await page.locator(".score", { hasText: "1 / 1" }).waitFor();
   assert.equal(await lastTime(), "50%", "last time is the quiz before the retry");
-  await btn("History").click();
+  await btn("Past quizzes").click();
   await page.waitForSelector("li.session");
   assert.equal(await page.locator("li.session").count(), 2, "quiz and retry are both listed");
   assert.deepEqual(await page.locator(".stats dd").allInnerTexts(), ["1", "50%", "50%"], "only the quiz counts");
@@ -410,16 +498,40 @@ try {
   assert.equal(saved.kind, "retry");
   assert.deepEqual(saved.answers.map((a) => [typeof a.key, a.ok]), [["string", true]], "answers are saved with a key");
   await goHome();
-  assert.match(await page.locator("ul.cards > li", { hasText: "numbers" }).innerText(), /Last quiz 50%/, "home shows the quiz, not the retry");
+  // "one" was right in the quiz, "two" in the retry: every answer counts for the state of a card.
+  assert.equal(await row("numbers").locator(".states").getAttribute("aria-label"), "2 known, 0 to review, 0 not asked yet");
+  assert.match(await rows.first().innerText(), /numbers\s+2 cards · Today/, "the library used last comes first");
+  assert.match(await page.locator(".review-banner").innerText(), /^1 card to review/, "the one missed in the very first quiz");
 
   // ----- Security rule: a large XLSX still imports (the reader needs a worker for it) -----
   await page.setInputFiles("input[type=file][accept*=csv]", { name: "large.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: largeXlsx() });
-  await page.locator("ul.cards > li", { hasText: "large" }).waitFor();
+  await row("large").waitFor();
+
+  // ----- Search: shown from 6 libraries, and only narrows the list -----
+  assert.equal(await libCount(), 6);
+  await page.fill("#search", "NUMB");
+  assert.equal(await libCount(), 1);
+  await page.fill("#search", "zzz");
+  await page.getByText("No library has that name.").waitFor();
+  await page.fill("#search", "");
+  assert.equal(await libCount(), 6);
+
+  // ----- Phone widths: nothing scrolls sideways, and buttons are large enough -----
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const place of ["home", "progress", "settings"]) {
+      await open(place);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${place} fits at ${width}px`);
+      const small = await page.locator("button:visible, a:visible, select:visible").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.textContent));
+      assert.deepEqual(small, [], `touch targets on ${place}`);
+    }
+  }
+  await goHome();
 
   // ----- The theme saved by an earlier version is copied to our own name -----
   await page.evaluate(() => { localStorage.removeItem("sheet2quiz-theme"); localStorage.setItem("theme", "dark"); });
   await page.reload();
-  await page.waitForSelector("ul.cards > li");
+  await rows.first().waitFor();
   assert.equal(await theme(), "dark", "old theme choice kept");
   assert.equal(await page.evaluate(() => localStorage.getItem("sheet2quiz-theme")), "dark");
 
@@ -427,7 +539,7 @@ try {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; await caches.open("field-guide-v1"); });
   const bar = page.locator(".update-bar");
   assert.equal(await bar.count(), 0, "no update offered yet");
-  await page.locator("ul.cards > li", { hasText: "numbers" }).getByRole("button", { name: "Study" }).click();
+  await study(row("numbers"));
   await btn("Start quiz").click();
   await page.waitForSelector(".option");
   const worker = readFileSync(join(site, "sw.js"), "utf8");
@@ -439,7 +551,7 @@ try {
   await bar.waitFor();
   assert.match(await bar.innerText(), /New version ready/);
   await Promise.all([page.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
-  await page.waitForSelector("ul.cards > li");
+  await rows.first().waitFor();
   assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ["field-guide-v1", "sheet2quiz-v-next"]);
   assert.equal(await bar.count(), 0);
 

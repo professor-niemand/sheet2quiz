@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import vm from "node:vm";
 
 /** Text of a file, given its path from the project folder. */
@@ -73,6 +73,15 @@ test("every cached file and manifest icon exists", () => {
   const icons = JSON.parse(read("web/manifest.webmanifest")).icons.map((i) => "./" + i.src);
   for (const file of [...files, ...icons]) assert.ok(file === "./" || existsSync(new URL("../web/" + file, import.meta.url)), file);
   for (const icon of icons) assert.ok(files.includes(icon), "cached: " + icon);
+});
+
+test("every file of the app is cached, so nothing is missing offline", () => {
+  const files = loadWorker().FILES;
+  const found = readdirSync(new URL("../web/", import.meta.url), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && !f.name.endsWith("-LICENSE") && f.name !== "sw.js")
+    .map((f) => "." + `${f.parentPath}/${f.name}`.split("/web").pop().replace(/\/+/g, "/"));
+  assert.ok(found.length > 10);
+  assert.deepEqual(found.filter((f) => !files.includes(f)), []);
 });
 
 test("the old theme setting is copied to our own name", () => {

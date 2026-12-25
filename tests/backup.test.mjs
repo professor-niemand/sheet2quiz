@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBackup } from "../web/js/backup.js";
+import { parseBackup, backupStatus } from "../web/js/backup.js";
 
 /** A valid library; `extra` overrides or adds fields. */
 const library = (extra = {}) => ({ id: "lib1", name: "Capitals", headers: ["Country", "Capital"], rows: [["France", "Paris"], ["Spain", ""]], createdAt: 1700000000000, ...extra });
@@ -86,4 +86,24 @@ test("parseBackup: wrong kinds and answers are refused, unknown fields in an ans
     refused(file([library()], [session({ answers })]), /Quiz result 1.*answers/);
   }
   assert.deepEqual(parseBackup(file([library()], [session({ answers: [{ ...good, evil: 1 }] })])).sessions[0].answers, [good]);
+});
+
+// ---------- When a backup is due (18) ----------
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 1800000000000;
+const quizAt = (days) => ({ date: NOW - days * DAY });
+
+test("backupStatus: due after 14 days, but only with new history", () => {
+  const last = NOW - 14 * DAY;
+  assert.equal(backupStatus(last, [quizAt(3)], NOW).due, true);
+  assert.equal(backupStatus(last, [quizAt(20)], NOW).due, false, "that quiz is already in the backup");
+  assert.equal(backupStatus(last + 1, [quizAt(3)], NOW).due, false, "not 14 days yet");
+  assert.equal(backupStatus(last, [], NOW).due, false);
+});
+
+test("backupStatus: without any backup, counts from the oldest quiz", () => {
+  assert.equal(backupStatus(null, [], NOW).due, false);
+  assert.equal(backupStatus(null, [quizAt(2), quizAt(13)], NOW).due, false);
+  assert.equal(backupStatus(null, [quizAt(2), quizAt(14)], NOW).due, true);
 });

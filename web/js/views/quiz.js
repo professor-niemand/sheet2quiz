@@ -7,7 +7,7 @@
  *
  * When the last card is answered the result is saved as a session (see db.js) and
  * the "results" screen opens. If saving fails, the results still open, with a warning.
- * The Exit button in the app bar leaves immediately and saves nothing.
+ * The Exit button in the top bar leaves immediately and saves nothing; so does Back (router.js).
  *
  * Receives: lib, opts, ids, kind
  *   opts = { qCol, aCol, filters, showCols }   (from the setup screen)
@@ -16,7 +16,7 @@
  * Opens: "results" at the end, "home" if the user exits. Registered as "quiz".
  */
 import { h, mount, setExit } from "../ui.js";
-import { go, register } from "../router.js";
+import { go, register, leaveCheck } from "../router.js";
 import * as db from "../db.js";
 import { buildQuestion, isCorrect, summarise } from "../engine.js";
 import { savedAnswers } from "../stats.js";
@@ -91,12 +91,14 @@ function quiz(lib, opts, ids, kind = "quiz") {
       ...s, // total, correct, percent, missed
       answers: savedAnswers(lib, opts, answers),
     };
+    const left = leaveCheck();
     let warning = null;
     try { await db.saveSession(session); } catch (err) { warning = `This result is not in your history. ${err.message}`; }
+    if (left()) return; // the user pressed Back while the result was being saved
     go("results", lib, session, opts, warning);
   };
 
-  // Exit button in the app bar: leaves at once, with no question asked and nothing saved.
+  // Exit button in the top bar: leaves at once, with no question asked and nothing saved.
   setExit(() => go("home"));
   next();
 }

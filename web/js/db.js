@@ -15,7 +15,8 @@
  *
  * Depends on: backup.js (checks a backup file before it is saved).
  * Exports: uid, saveLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
- *          listSessions, allSessions, exportAll, importAll, protectStorage, storageStatus
+ *          listSessions, allSessions, loadChoices, saveChoices, exportAll, importAll,
+ *          lastBackup, noteBackup, protectStorage, storageStatus
  */
 import { parseBackup } from "./backup.js";
 
@@ -85,7 +86,7 @@ export async function deleteLibrary(id) {
     const keys = sessions.index("libraryId").getAllKeys(id);
     keys.onsuccess = () => { for (const k of keys.result) sessions.delete(k); };
   });
-  // The setup screen keeps its choices here. Only after the delete worked, so a failure loses nothing.
+  // The remembered setup choices (see loadChoices). Only after the delete worked, so a failure loses nothing.
   try { localStorage.removeItem("last:" + id); } catch { /* localStorage is blocked, so nothing was stored */ }
 }
 
@@ -94,7 +95,29 @@ export const saveSession = (sess) => tx("sessions", "readwrite", (s) => s.put(se
 export const listSessions = (libraryId) => tx("sessions", "readonly", (s) => s.index("libraryId").getAll(libraryId));
 export const allSessions = () => tx("sessions", "readonly", (s) => s.getAll());
 
+// ---------- Remembered setup choices ----------
+// Small settings live in localStorage, one entry per library.
+
+/** The setup choices remembered for a library ({} if none or unreadable). See views/setup.js. */
+export function loadChoices(id) {
+  try { return JSON.parse(localStorage.getItem("last:" + id)) ?? {}; } catch { return {}; }
+}
+
+/** Remember the setup choices of a library. Throws when localStorage is full or blocked. */
+export const saveChoices = (id, choices) => localStorage.setItem("last:" + id, JSON.stringify(choices));
+
 // ---------- Backup and restore ----------
+const BACKUP_KEY = "sheet2quiz-last-backup"; // our own prefix: other apps may share this address
+
+/** When the user last made a backup on this device (a timestamp), or null. */
+export function lastBackup() {
+  try { return Number(localStorage.getItem(BACKUP_KEY)) || null; } catch { return null; }
+}
+
+/** Remember that a backup was made at `time`. */
+export function noteBackup(time) {
+  try { localStorage.setItem(BACKUP_KEY, String(time)); } catch { /* the date is only a reminder */ }
+}
 
 /** Everything (libraries and history) as one JSON string, ready to save as a file. */
 export async function exportAll() {

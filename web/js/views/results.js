@@ -6,11 +6,11 @@
  *
  * Receives: lib, session (the result), opts (the settings the quiz used),
  *           warning (text to show when the result could not be saved, otherwise null)
- * Opens: "setup" (another round), "quiz" (retry only the missed cards), "history", "home".
+ * Opens: "setup" (another round), "quiz" (retry only the missed cards), "progress", "home".
  * Registered as "results".
  */
 import { h, svgEl, mount, plural } from "../ui.js";
-import { go, register } from "../router.js";
+import { go, register, leaveCheck } from "../router.js";
 import * as db from "../db.js";
 import { kindOf, latestQuiz } from "../stats.js";
 
@@ -30,14 +30,15 @@ const stat = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, valu
 /** Render the results screen. */
 async function results(lib, s, opts, warning = null) {
   // Previous quiz on this library, for the "Last time" figure. Retries do not count.
-  // The score must show even when
-  // storage has stopped working, so a failed read only leaves this figure unknown.
+  // The score must show even when storage has stopped working, so a failed read only leaves this figure unknown.
+  const left = leaveCheck();
   let lastTime = "Unknown";
   try {
     const last = latestQuiz((await db.listSessions(lib.id)).filter((x) => x.id !== s.id));
     // A retry without a quiz before it happens when saving that quiz failed.
     lastTime = last ? `${last.percent}%` : kindOf(s) === "quiz" ? "First quiz" : "None";
   } catch { /* keep "Unknown" */ }
+  if (left()) return;
 
   mount(
     h("h1", {}, "Results"),
@@ -57,8 +58,8 @@ async function results(lib, s, opts, warning = null) {
     // Secondary actions sit in the page; only the main action is in the sticky bar below.
     h("div", { class: "row" },
       s.missed.length ? h("button", { type: "button", onclick: () => go("quiz", lib, opts, s.missed, "retry") }, "Retry missed") : null,
-      h("button", { type: "button", onclick: () => go("history", lib) }, "History"),
-      h("button", { type: "button", onclick: () => go("home") }, "Home")),
+      h("button", { type: "button", onclick: () => go("progress", lib.id) }, "Past quizzes"),
+      h("button", { type: "button", onclick: () => go("home") }, "Libraries")),
     h("div", { class: "actionbar" }, h("button", { type: "button", class: "primary big", onclick: () => go("setup", lib) }, "Another round"))
   );
 }

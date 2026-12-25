@@ -9,7 +9,9 @@
  * When a new field is saved in a library or session, add it here too. Otherwise it is lost
  * when a backup is restored.
  *
- * Exports: parseBackup
+ * Also works out when a new backup is due.
+ *
+ * Exports: parseBackup, backupStatus
  */
 
 const NOT_A_BACKUP = "This is not a Sheet2Quiz backup file.";
@@ -106,4 +108,19 @@ export function parseBackup(text) {
     libraries: data.libraries.map((l, i) => cleanLibrary(l, `Library ${i + 1}`)),
     sessions: sessions.map((s, i) => cleanSession(s, `Quiz result ${i + 1}`)),
   };
+}
+
+// ---------- When a backup is due ----------
+
+const DUE_AFTER = 14 * 24 * 60 * 60 * 1000; // 14 days in milliseconds
+
+/**
+ * Is it time for a backup? `last` is the time of the last backup, or null when there is none.
+ * Due means: there are quiz results that are in no backup, and the last backup is 14 days old
+ * or more. Without any backup the oldest result is what counts. Returns { due }.
+ */
+export function backupStatus(last, sessions, now = Date.now()) {
+  let oldestNew = null; // the oldest result made after the last backup
+  for (const { date } of sessions) if ((last === null || date > last) && (oldestNew === null || date < oldestNew)) oldestNew = date;
+  return { due: oldestNew !== null && now - (last ?? oldestNew) >= DUE_AFTER };
 }

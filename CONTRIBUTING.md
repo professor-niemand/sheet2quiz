@@ -23,11 +23,16 @@ There is no build step. What is in `web/` is what ships.
 | Saving, loading, backup, storage protection | `web/js/db.js` |
 | Offline cache and the "New version ready" bar | `web/sw.js` (has tests), `web/js/update.js` |
 | Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
+| Order, search and tiles in the library list | `web/js/library.js` (pure functions, has tests) |
+| What Back does, and which screen replaces which | `web/js/router.js` (has tests) |
+| The version number users see | `web/js/version.js` |
+| The help page | `web/js/views/help.js` |
+| The sample library | `samples/world-capitals.csv` and its copy in `web/samples/` (a test checks they match) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
-| Shared DOM helpers, icons, screen switching | `web/js/ui.js`, `icons.js`, `router.js` |
+| Shared DOM helpers, icons | `web/js/ui.js`, `icons.js` |
 
-Screens never import each other. A screen opens another with `go("name", ...args)` from `router.js`, and registers itself with `register("name", fn)` at the bottom of its file.
+Screens never import each other. A screen opens another with `go("name", ...args)` from `router.js`, goes back with `back()`, and registers itself with `register("name", fn)` at the bottom of its file.
 
 ## Code standard
 
@@ -42,9 +47,9 @@ Screens never import each other. A screen opens another with `go("name", ...args
 
 - **Never put imported text into the page as HTML.** Build elements with `h()` from `ui.js`, which only adds text. Do not use `innerHTML` with spreadsheet content. A shared library from a stranger must not be able to run code.
 - **No network calls, trackers, analytics, web fonts or CDN scripts.** Everything the app needs is bundled so it stays private and works offline. Third-party code goes in `web/vendor/` with its licence file next to it.
-- **No hard-coded colours** outside the theme section of `style.css`. Use `var(--name)`, so all four themes (Auto, Light, Dim, Dark) keep working.
+- **No hard-coded colours** outside the theme section of `style.css`. Use `var(--name)`, so all four themes (Auto, Light, Dim, Dark) keep working. Use `--control` for the border of anything you can press or fill in, and `--line` only for dividers. `tests/style.test.mjs` checks the contrast.
 - **Right and wrong must never rely on colour alone.** Keep the text tags ("Correct answer", "Your pick").
-- **Touch targets at least 44px, visible keyboard focus, and keep working at phone width (360px).**
+- **Touch targets at least 44px, visible keyboard focus, and keep working at phone width (320px).**
 - **Do not rename the IndexedDB database** (`flashcards` in `db.js`). Doing so would hide existing users' libraries and history.
 
 ## When you add or rename files
@@ -53,7 +58,7 @@ Update `FILES` in `web/sw.js` and bump `VERSION` there. If you do not, offline u
 
 ## Tests
 
-- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, changes to `parse.js` one in `tests/parse.test.mjs`, and changes to `sw.js` or `theme.js` one in `tests/sw.test.mjs`.
+- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, changes to `parse.js` one in `tests/parse.test.mjs`, changes to `library.js` or `router.js` one in `tests/library.test.mjs` or `tests/router.test.mjs`, and changes to `sw.js` or `theme.js` one in `tests/sw.test.mjs`.
 - Behaviour changes in a screen need a step in `tests/e2e.mjs`.
 - Run both before opening a pull request. If you could not run the browser test, say so in the pull request.
 

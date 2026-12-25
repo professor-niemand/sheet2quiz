@@ -6,19 +6,21 @@
  *   parse.js    reads CSV / XLSX files
  *   db.js       saving and loading (IndexedDB), backup, storage protection
  *   backup.js   checks a backup file before it is saved (tested in Node)
+ *   library.js  tiles, order and search of the library list (tested in Node)
+ *   version.js  the version number and the address of the code
  *   ui.js       DOM helpers, toast, file download
  *   icons.js    inline SVG icons
- *   router.js   opens screens by name
+ *   router.js   opens screens by name, Back button (tested in Node)
  *   theme.js    colour theme (plain script in <head>)
  *   update.js   offline cache and "New version ready"
- *   views/      one file per screen: home, setup, quiz, results, history
+ *   views/      one file per screen: home, setup, quiz, results, history, settings, help
  *
  * This file only wires things together: it loads the views (each registers itself with
- * the router), connects the app bar, opens the home screen and turns on offline use.
+ * the router), fills the bottom bar, opens the home screen and turns on offline use.
  */
 import { h } from "./ui.js";
 import { icon } from "./icons.js";
-import { go } from "./router.js";
+import { go, start } from "./router.js";
 import { startOffline } from "./update.js";
 
 // Importing a view file registers its screen with the router (see the end of each file).
@@ -27,29 +29,20 @@ import "./views/setup.js";
 import "./views/quiz.js";
 import "./views/results.js";
 import "./views/history.js";
+import "./views/settings.js";
+import "./views/help.js";
 
-// ----- App bar -----
-// The brand button always returns to the home screen.
-document.getElementById("brand").addEventListener("click", () => {
-  go("home");
-});
+// ----- Bottom bar and Exit -----
+/** One button of the bottom bar. ui.js (setNav) marks the current one, using data-place. */
+const place = (name, iconName, label) => h("button", { type: "button", "data-place": name, onclick: () => go(name) },
+  h("span", { class: "nav-icon" }, icon(iconName, 22)), label);
+document.getElementById("nav").append(place("home", "libraries", "Libraries"), place("progress", "chart", "Progress"), place("settings", "settings", "Settings"));
 
-// The Exit button is hidden until a quiz starts (see setExit in ui.js). It only needs its label here.
+// Exit shows during a quiz only (see setExit in ui.js). It only needs its label here.
 document.getElementById("exitBtn").replaceChildren(icon("exit", 18), h("span", {}, "Exit"));
 
-// The theme button cycles Auto, Light, Dim, Dark. It sits in the app bar so the theme
-// can be changed from any screen, including mid-quiz (handy for reading at night).
-const themeBtn = document.getElementById("themeBtn");
-function showTheme() {
-  const name = window.appTheme.label();
-  themeBtn.replaceChildren(icon("theme", 18), h("span", {}, name));
-  themeBtn.setAttribute("aria-label", `Theme: ${name}. Press to change.`);
-}
-themeBtn.addEventListener("click", () => { window.appTheme.next(); showTheme(); });
-showTheme();
-
 // ----- Start -----
-go("home");
+start();
 
 // Offline support: the service worker caches the app so it opens without a connection.
 startOffline();

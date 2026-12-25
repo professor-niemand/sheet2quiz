@@ -12,20 +12,23 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 - Choose how many questions you want up front.
 - Multiple choice: wrong options are drawn from other answers in the same column, but never one that is also right for the same question elsewhere in the sheet. Identical cards are asked once per quiz.
 - After each answer you see the card with the columns you chose (all by default), after right and wrong answers alike. Empty cells are left off the card. You pick the columns on the setup screen before each quiz; the choice is remembered per library and can be changed any time before you start. The question and answer columns are always shown. Right and wrong are marked with text as well as colour.
-- An **Exit** button in the top bar is always visible during a quiz. It leaves at once, with no question asked, and saves nothing.
-- End-of-quiz score, a "Retry missed" round, and **history per library by date** with a trend line.
-- **Themes:** Auto (follows your system), Light, Dim (a softer dark for reading in a dim room) and Dark. One button in the top bar cycles through them on any screen, and your choice is remembered.
+- An **Exit** button in the top bar is always visible during a quiz. It leaves at once, with no question asked, and saves nothing. The Back button of your browser does the same; elsewhere it returns to the previous screen.
+- The library list shows for each library how many cards are **Known** (right last time), **To review** (wrong last time) or **Not asked yet**. The library used last comes first, and from 6 libraries there is a search box.
+- End-of-quiz score, a "Retry missed" round, and **history per library by date** with a trend line, on the Progress tab.
+- **Themes:** Auto (follows your system), Light, Dim (a softer dark for reading in a dim room) and Dark. Choose one in Settings; it is remembered.
 - No external fonts, scripts or network calls: the system font is used and everything is bundled.
 
-## The buttons on the home screen
+## Finding your way
 
-| Button | What it does |
+The bar at the bottom has three places. It is hidden during a quiz and on the setup screen.
+
+| Place | What is there |
 |---|---|
-| **Import library** | Adds a CSV or XLSX spreadsheet as a new library. |
-| **Back up** | Saves all libraries **and your history** to one `.json` file. |
-| **Restore** | Loads a backup file again (existing libraries are kept; same ones are overwritten). |
+| **Libraries** | Your libraries, and **Import** to add a CSV or XLSX spreadsheet. Tap a library to set up a quiz; its menu (three dots) opens past quizzes or deletes it. Without any library, **Try a sample** adds an example. |
+| **Progress** | Average, best score, trend and past quizzes of one library. |
+| **Settings** | **Back up** saves all libraries **and your history** to one `.json` file. **Restore** says what is in such a file, then loads it (other libraries are kept, the same ones are replaced). Also: storage protection, theme, version, help. |
 
-Cards can always be rebuilt from your original spreadsheets, but your quiz history exists only in the app, so back up now and then. The home screen also tells you whether your browser has promised not to clear the app's data automatically, and lets you ask it to.
+Cards can always be rebuilt from your original spreadsheets, but your quiz history exists only in the app, so back up now and then. Settings shows the date of the last backup, and "Due" when it is 14 days old and you have finished quizzes since. It also tells you whether your browser has promised not to clear the app's data automatically, and lets you ask it to.
 
 ## Library format
 
@@ -88,19 +91,22 @@ npm run test:e2e    # browser test: import, quiz, column choice, themes, history
 ## Project layout
 
 ```
-web/index.html       page shell: app bar, script loading
+web/index.html       page shell: Exit bar, bottom bar, script loading
 web/css/style.css    all styles; themes are CSS variables at the top
-web/js/app.js        entry point, wires the app bar and starts the home screen
+web/js/app.js        entry point, fills the bottom bar and starts the first screen
 web/js/engine.js     pure quiz logic: selection, answer options, scoring (unit-tested)
 web/js/stats.js      averages and card states from past quizzes (unit-tested)
 web/js/parse.js      CSV/XLSX import
 web/js/db.js         IndexedDB storage, backup/restore, storage protection
 web/js/backup.js     checks a backup file before anything is saved (unit-tested)
+web/js/library.js    tiles, order, search and dates of the library list (unit-tested)
+web/js/version.js    version number and address of the code
 web/js/ui.js         DOM helpers, toast, file download
 web/js/icons.js      inline SVG icons
-web/js/router.js     opens screens by name
+web/js/router.js     opens screens by name, handles Back (unit-tested)
 web/js/theme.js      theme choice, applied before first paint
-web/js/views/        one file per screen: home, setup, quiz, results, history
+web/js/views/        one file per screen: home, setup, quiz, results, history (Progress), settings, help
+web/samples/         the sample behind "Try a sample", a copy of samples/world-capitals.csv
 web/sw.js            offline cache (update FILES and VERSION when you change files)
 web/vendor/          Papa Parse and read-excel-file (both MIT), committed so it works offline
 android/             Capacitor Android project

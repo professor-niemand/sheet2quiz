@@ -6,7 +6,7 @@
        "blob:" under worker-src is for the XLSX reader, which unpacks large files in a worker -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F7F7F5"> <!-- browser toolbar colour; theme.js keeps it in step with the theme -->
+  <meta name="theme-color" content="#F4F6FB"> <!-- browser toolbar colour; theme.js keeps it in step with the theme -->
   <meta name="description" content="Open-source quizzes and flashcards from your own spreadsheets. Works offline.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -17,21 +17,16 @@
   <title>Sheet2Quiz</title>
 </head>
 <body>
-  <!-- App bar: shown on every screen. Brand returns home; the theme button cycles themes; Exit appears during a quiz (see js/app.js) -->
-  <header class="appbar">
-    <button type="button" class="brand" id="brand" aria-label="Sheet2Quiz, go to the home screen">
-      <img src="icons/icon.svg" alt="" width="28" height="28">
-      <span>Sheet2Quiz</span>
-    </button>
-    <div class="appbar-actions">
-      <!-- Shown only during a quiz (js/ui.js setExit). Leaves at once and saves nothing -->
-      <button type="button" class="exit-btn" id="exitBtn" hidden aria-label="Exit the quiz without saving"></button>
-      <button type="button" class="theme-btn" id="themeBtn"></button>
-    </div>
+  <!-- Top bar: shown only during a quiz (js/ui.js setExit). Exit leaves at once and saves nothing -->
+  <header class="appbar" id="appbar" hidden>
+    <button type="button" class="exit-btn" id="exitBtn" aria-label="Exit the quiz without saving"></button>
   </header>
 
   <!-- Every screen (view) is drawn into this element by js/ui.js mount() -->
   <main id="app" class="container"><p class="muted">Loading…</p></main>
+
+  <!-- The three places of the app. Filled by js/app.js; hidden during a quiz and setup (js/ui.js setNav) -->
+  <nav class="nav" id="nav" aria-label="Main" hidden></nav>
   <noscript>Sheet2Quiz needs JavaScript to run.</noscript>
 
   <!-- Third-party parsers, committed in web/vendor so import works offline (licences are alongside) -->

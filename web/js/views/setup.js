@@ -13,23 +13,22 @@
  *
  * The first time, the question and answer columns are a guess from the headings.
  *
- * Every choice is remembered per library (localStorage key "last:<library id>") and is
+ * Every choice is remembered per library (db.js, saveChoices) and is
  * pre-filled next time, but can be changed before every quiz. It cannot change mid-quiz.
  *
- * Opens: "quiz" (Start quiz) and "home" (back). Registered as "setup".
+ * The menu at the top right opens this library's past quizzes, or deletes the library.
+ *
+ * Opens: "quiz" (Start quiz), "progress" (past quizzes), "home" (after deleting), and the
+ * previous screen (back). Registered as "setup".
  */
 import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
-import { go, register } from "../router.js";
+import { go, back, register } from "../router.js";
+import * as db from "../db.js";
 import { findCards, selectCards, columnValues, filterValues, valueLabel, guessColumns, questionCount, columnsToShow } from "../engine.js";
 
 const DEFAULT_COUNT = 10;     // number of questions until the user chooses another
 const MAX_FILTER_VALUES = 60; // a filter column with more distinct values is too long to tick through
-
-/** Read this library's remembered choices ({} if none or unreadable). */
-function loadLast(id) {
-  try { return JSON.parse(localStorage.getItem("last:" + id) || "{}"); } catch { return {}; }
-}
 
 /** A labelled <select>. `options` is [[value, text], ...]; `value` is the pre-selected one. */
 function selectField(id, label, options, value) {
@@ -77,11 +76,26 @@ function whyNothing(lib, qCol, aCol, found) {
   return `${plural(found.matching, "card")} found, but there is no wrong answer to offer: every answer in "${lib.headers[aCol]}" is right for the same question. Choose another question or answer column.`;
 }
 
+/** Ask for confirmation, then delete a library with its history and go home. */
+async function removeLibrary(lib) {
+  if (!confirm(`Delete "${lib.name}" and its history? This cannot be undone. Back up first if you are unsure.`)) return;
+  try { await db.deleteLibrary(lib.id); } catch { return toast(`"${lib.name}" could not be deleted. Nothing was changed.`); }
+  toast(`"${lib.name}" deleted`);
+  go("home");
+}
+
+/** The "more" menu of a library. A <details>, so it opens and closes by keyboard without a script. */
+const libraryMenu = (lib) => h("details", { class: "menu" },
+  h("summary", { "aria-label": `More for ${lib.name}`, title: "More" }, icon("menu", 22)),
+  h("div", { class: "menu-items" },
+    h("button", { type: "button", onclick: () => go("progress", lib.id) }, icon("chart"), "Past quizzes"),
+    h("button", { type: "button", class: "danger", onclick: () => removeLibrary(lib) }, icon("trash"), "Delete library")));
+
 /** Render the setup screen for one library. */
 function setup(lib) {
   const nCols = lib.headers.length;
   const colOpts = lib.headers.map((t, i) => [i, t]);
-  const last = loadLast(lib.id);
+  const last = db.loadChoices(lib.id);
   const guess = guessColumns(lib.headers); // used only where nothing was saved
   const $ = (id) => document.getElementById(id);
 
@@ -211,14 +225,16 @@ function setup(lib) {
     const ids = selectCards(lib, { qCol, aCol, count: wanted, filters: active });
     if (!ids.length) return toast(whyNothing(lib, qCol, aCol, findCards(lib, { qCol, aCol, filters: active })));
     try {
-      localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count: wanted, filters: active, show: [...shown] }));
+      db.saveChoices(lib.id, { qCol, aCol, count: wanted, filters: active, show: [...shown] });
     } catch { toast("These choices could not be saved for next time."); } // the quiz itself still works
     go("quiz", lib, { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids);
   };
 
   mount(
-    h("button", { type: "button", class: "quiet back", onclick: () => go("home") }, icon("back", 18), "Libraries"),
-    h("h1", {}, lib.name),
+    h("div", { class: "screen-head" },
+      h("button", { type: "button", class: "icon-only quiet back", "aria-label": "Back", title: "Back", onclick: back }, icon("back", 24)),
+      h("h1", {}, lib.name),
+      libraryMenu(lib)),
     h("p", { class: "muted" }, `${plural(lib.rows.length, "card")}, ${plural(nCols, "column")}`),
     h("section", { class: "panel" },
       h("h2", {}, "Question and answer"),

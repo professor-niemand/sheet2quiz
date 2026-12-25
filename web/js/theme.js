@@ -8,13 +8,13 @@
  * The colours themselves live in css/style.css as variables; this file only sets
  * a data-theme attribute on <html>. "auto" removes the attribute.
  *
- * Exposes window.appTheme with: get(), set(name), next(), label(name).
+ * Exposes window.appTheme with: names, get(), set(name), label(name).
  */
 (function () {
   var ORDER = ["auto", "light", "dim", "dark"];
   var LABEL = { auto: "Auto", light: "Light", dim: "Dim", dark: "Dark" };
   // Browser toolbar colour for each theme (matches --bg in style.css)
-  var BAR = { light: "#F7F7F5", dim: "#1E2430", dark: "#0F1115" };
+  var BAR = { light: "#F4F6FB", dim: "#1E2430", dark: "#0E1220" };
 
   // Our own name: apps on the same web address share localStorage, and "theme" is a common key.
   var KEY = "sheet2quiz-theme";
@@ -46,18 +46,13 @@
   }
 
   window.appTheme = {
+    names: ORDER,
     get: get,
     label: function (t) { return LABEL[t || get()]; },
     /** Save and apply a theme. */
     set: function (t) {
       try { localStorage.setItem(KEY, t); } catch (e) { /* not saved, still applied */ }
       apply(t);
-    },
-    /** Switch to the next theme in the order Auto, Light, Dim, Dark. Returns the new name. */
-    next: function () {
-      var n = ORDER[(ORDER.indexOf(get()) + 1) % ORDER.length];
-      window.appTheme.set(n);
-      return n;
     },
   };
 
