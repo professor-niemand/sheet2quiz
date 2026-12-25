@@ -4,7 +4,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards, keepHistory } from "../web/js/stats.js";
+import { kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards, keepHistory,
+  studyColumns, libraryStates, reviewDeck, deckOf, deckSessions, knownGain, missedCards, categoryColumns, categoryStates, filterSummary } from "../web/js/stats.js";
 
 const lib = { id: "lib1", name: "Capitals", createdAt: 1, headers: ["Country", "Capital", "Continent"],
   rows: [["France", "Paris", "Europe"], ["Spain", "Madrid", "Europe"], ["Japan", "Tokyo", "Asia"], ["Peru", "Lima", "America"]] };
@@ -130,4 +131,86 @@ test("keepHistory: an old session that no longer fits says nothing, also about t
 
 test("keepHistory: returns only the sessions that had to change", () => {
   assert.deepEqual(keepHistory(lib, [session(1, { 0: true })]), []);
+});
+
+// ---------- Practise: cards to review from several libraries (42) ----------
+
+const words = { id: "lib2", name: "Words", createdAt: 1, headers: ["Note", "Meaning", "Word"],
+  rows: [["a", "uno", "one"], ["b", "dos", "two"], ["c", "tres", "three"]] };
+const wordOpts = { qCol: 2, aCol: 1 };
+const wordSession = (results) => ({ id: "w", libraryId: "lib2", date: 5, qCol: 2, aCol: 1, qName: "Word", aName: "Meaning", missed: [],
+  answers: Object.entries(results).map(([row, ok]) => ({ key: cardKey(words, wordOpts, row), ok, picked: "x" })) });
+
+test("saved question and answer columns win; otherwise they are guessed", () => {
+  assert.deepEqual(studyColumns(words.headers, {}), { qCol: 2, aCol: 1 });
+  assert.deepEqual(studyColumns(words.headers, { qCol: 0, aCol: 2 }), { qCol: 0, aCol: 2 });
+  assert.deepEqual(studyColumns(words.headers, { qCol: 9, aCol: -1 }), { qCol: 2, aCol: 1 });
+});
+
+test("the practice deck mixes the cards to review, each library with its own columns", () => {
+  const choices = { lib1: { show: [2] }, lib2: {} };
+  const sessions = [session(1, { 0: false, 1: true }), wordSession({ 2: false })];
+  const deck = reviewDeck([lib, words].map((l) => ({ lib: l, saved: choices[l.id], states: libraryStates(l, choices[l.id], sessions) })));
+  assert.deepEqual(deck.map((c) => [c.lib.id, c.rowIdx, c.opts.qCol, c.opts.aCol]), [["lib1", 0, 0, 1], ["lib2", 2, 2, 1]]);
+  assert.deepEqual(deck[0].opts.showCols, [0, 1, 2]);
+});
+
+test("a finished quiz is saved as one session per library", () => {
+  const deck = [...deckOf(lib, opts, [0, 1]), ...deckOf(words, wordOpts, [2])];
+  const answers = [{ rowIdx: 0, ok: true, picked: "Paris" }, { rowIdx: 1, ok: false, picked: "Lima" }, { rowIdx: 2, ok: true, picked: "tres" }];
+  let n = 0;
+  const [first, second, ...rest] = deckSessions(deck, answers, "review", 100, () => "id" + ++n);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([first.id, first.libraryId, first.kind, first.date, first.total, first.correct, first.percent, first.missed], ["id1", "lib1", "review", 100, 2, 1, 50, [1]]);
+  assert.deepEqual([second.libraryId, second.qName, second.aName, second.total, second.correct], ["lib2", "Word", "Meaning", 1, 1]);
+  assert.deepEqual(first.answers, savedAnswers(lib, opts, answers.slice(0, 2)));
+});
+
+test("a session keeps its filters by column name", () => {
+  const [s] = deckSessions(deckOf(lib, { ...opts, filters: [{ col: 2, values: ["Europe"] }] }, [0]), [{ rowIdx: 0, ok: true, picked: "Paris" }], "quiz", 1, () => "a");
+  assert.deepEqual(s.filters, [{ col: "Continent", values: ["Europe"] }]);
+});
+
+// ---------- Results and past quizzes (32, 33, 41) ----------
+
+test("known gain counts the cards one quiz moved to Known", () => {
+  const before = session(1, { 0: false, 1: true });
+  const now = session(2, { 0: true, 2: true, 1: false });
+  assert.equal(knownGain(lib, opts, [before, now], now), 1); // two became known, one stopped being known
+});
+
+test("the missed cards of a past quiz are found by content, with what was picked", () => {
+  const s = session(1, { 0: true, 2: false });
+  const moved = { ...lib, rows: [lib.rows[3], ...lib.rows] };
+  assert.deepEqual(missedCards(moved, s), { opts: { qCol: 0, aCol: 1 }, cards: [{ rowIdx: 3, picked: "x" }], gone: 0 });
+  assert.equal(missedCards({ ...lib, rows: lib.rows.slice(0, 2) }, s).gone, 1);
+  assert.equal(missedCards({ ...lib, headers: ["Country", "City", "Continent"] }, s).gone, 1);
+});
+
+test("an old quiz gives its missed cards by row, without a pick", () => {
+  assert.deepEqual(missedCards(lib, oldSession(1, [1, 9])), { opts: { qCol: 0, aCol: 1 }, cards: [{ rowIdx: 1, picked: "" }], gone: 1 });
+});
+
+test("at most three filter values are listed", () => {
+  const filters = [{ col: "Continent", values: ["Europe", "Asia"] }, { col: "Language", values: ["", ...Array.from({ length: 12 }, (_, i) => "v" + i)] }];
+  assert.equal(filterSummary({ filters }), "Europe, Asia, No Language and 12 more");
+  assert.equal(filterSummary({ filters: [] }), "");
+  assert.equal(filterSummary({ filter: { col: "Continent", values: ["Asia"] } }), "Asia"); // saved by an earlier version
+});
+
+// ---------- Progress by category (40) ----------
+
+test("only columns with 2 to 60 values can be a category", () => {
+  const rows = Array.from({ length: 61 }, (_, i) => ["q" + i, "same", i % 2 ? "x" : "y", "v" + (i % 60)]);
+  assert.deepEqual(categoryColumns({ headers: ["many", "one", "two", "sixty"], rows }), [2, 3]);
+});
+
+test("card states are counted for each value of the category, blanks included", () => {
+  const blank = { ...lib, rows: [...lib.rows, ["Chile", "Santiago", ""]] };
+  assert.deepEqual(categoryStates(blank, opts, [0, 1, 2, 3, 4], [session(1, { 0: true, 1: false })], 2), [
+    { value: "Europe", known: 1, review: 1, unasked: 0 },
+    { value: "Asia", known: 0, review: 0, unasked: 1 },
+    { value: "America", known: 0, review: 0, unasked: 1 },
+    { value: "", known: 0, review: 0, unasked: 1 },
+  ]);
 });

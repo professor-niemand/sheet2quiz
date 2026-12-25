@@ -4,7 +4,7 @@
  * Nothing here knows about quizzes or libraries. It only builds DOM, shows messages
  * and saves files, so views stay short and readable.
  *
- * Exports: h, svgEl, mount, setExit, setNav, toast, download, fmtDate, plural
+ * Exports: h, svgEl, mount, setExit, setNav, toast, download, fmtDate, fmtTime, plural
  */
 
 const root = document.getElementById("app"); // every view renders into this element
@@ -82,11 +82,23 @@ export function setNav(name) {
   }
 }
 
-/** Show a short message at the bottom of the screen for a few seconds. */
-export function toast(msg) {
-  const t = h("div", { class: "toast", role: "status" }, msg);
+let showing = null; // the message on screen now
+
+/**
+ * Show a short message at the bottom of the screen for a few seconds. It replaces the one
+ * showing. `action` adds a button: { label, run, time }, with `time` in milliseconds. A message
+ * with a button stays while it is pointed at or has focus.
+ */
+export function toast(msg, action) {
+  showing?.remove();
+  const t = showing = h("div", { class: "toast", role: "status" }, msg);
+  if (action) t.append(h("button", { type: "button", onclick: () => { t.remove(); action.run(); } }, action.label));
   document.body.append(t);
-  setTimeout(() => t.remove(), 3500);
+  const hide = () => {
+    if (action && t.matches(":hover, :focus-within")) setTimeout(hide, 1000);
+    else t.remove();
+  };
+  setTimeout(hide, action?.time ?? 3500);
 }
 
 /**
@@ -119,6 +131,9 @@ export async function download(name, text, type) {
 
 /** Format a timestamp for display, in the user's own locale. */
 export const fmtDate = (ts) => new Date(ts).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Format the time of day of a timestamp, in the user's own locale. */
+export const fmtTime = (ts) => new Date(ts).toLocaleTimeString(undefined, { timeStyle: "short" });
 
 /** "1 card", "3 cards". Only handles regular English plurals, which is all the UI needs. */
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

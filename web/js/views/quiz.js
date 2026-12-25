@@ -7,16 +7,16 @@
  * and the card shows the columns chosen on the setup screen. The top bar holds Exit and the
  * progress. Keys 1 to 4 answer and Enter continues. The settings cannot change during a quiz.
  *
- * When the last card is answered the result is saved as a session (see db.js) and
+ * When the last card is answered the result is saved, one session per library (see db.js), and
  * the "results" screen opens. If saving fails, the results still open, with a warning.
  * The Exit button in the top bar leaves immediately and saves nothing; so does Back (router.js).
  * While a quiz runs it is also kept on the device (resume.js), so that after a refresh or a
  * closed tab offerResume() can ask once whether to continue. Leaving inside the app forgets it.
  *
- * Receives: lib, opts, ids, kind, done
- *   opts = { qCol, aCol, filters, showCols }   (from the setup screen)
- *   ids  = row indexes of the cards to ask, already shuffled
- *   kind = "quiz" (default), "retry" or "review"; saved with the result (see stats.js)
+ * Receives: deck, kind, done
+ *   deck = the cards to ask, already shuffled: [{ lib, opts, rowIdx }] (see stats.js). Practise
+ *          mixes libraries. opts = { qCol, aCol, filters, showCols }
+ *   kind = "quiz" (default), "retry" or "review"; saved with the result
  *   done = answers already given, when an unfinished quiz is continued
  * Opens: "results" at the end, "home" if the user exits. Registered as "quiz".
  * Exports: offerResume
@@ -25,9 +25,9 @@ import { h, mount, setExit, toast } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, register, leaveCheck, onLeave } from "../router.js";
 import * as db from "../db.js";
-import { buildQuestion, isCorrect, summarise, questionSize, quizKey } from "../engine.js";
-import { savedAnswers } from "../stats.js";
-import { snapshot, readUnfinished, fitsLibrary } from "../resume.js";
+import { buildQuestion, isCorrect, questionSize, quizKey } from "../engine.js";
+import { deckSessions } from "../stats.js";
+import { snapshot, readUnfinished, rebuildDeck } from "../resume.js";
 
 const MAX_SEGMENTS = 20; // more would be too thin to see, so a plain bar is used
 
@@ -59,9 +59,9 @@ function flashcard(lib, opts, rowIdx, ok) {
 }
 
 /** Run one quiz from the first question (or where it was left) to the results. */
-function quiz(lib, opts, ids, kind = "quiz", done = []) {
+function quiz(deck, kind = "quiz", done = []) {
   const answers = [...done]; // [{ rowIdx, picked, ok }] filled in as the user answers
-  let i = answers.length;    // position of the current question in `ids`
+  let i = answers.length;    // position of the current question in `deck`
   let finished = false;      // true once the results are being saved
   let onKey = () => {};      // what a key press does on the question now showing
 
@@ -71,14 +71,15 @@ function quiz(lib, opts, ids, kind = "quiz", done = []) {
     document.removeEventListener("keydown", keyListener);
     db.saveUnfinished(null);
   });
-  const remember = () => db.saveUnfinished(snapshot(lib, opts, ids, kind, answers));
-  const status = () => document.getElementById("quizStatus").replaceChildren(...progress(ids.length, i, answers));
+  const remember = () => db.saveUnfinished(snapshot(deck, kind, answers));
+  const status = () => document.getElementById("quizStatus").replaceChildren(...progress(deck.length, i, answers));
 
   /** Show question number i, or finish when there are no more. */
   const next = () => {
-    if (i >= ids.length) return finish();
+    if (i >= deck.length) return finish();
 
-    const q = buildQuestion(lib, ids[i], { ...opts, choices: 4 });
+    const { lib, opts, rowIdx } = deck[i];
+    const q = buildQuestion(lib, rowIdx, { ...opts, choices: 4 });
     let answered = false;
     const feedback = h("div", { class: "feedback" });        // filled after the user answers
     const actions = h("div", { class: "actionbar" });        // the Next button appears here
@@ -133,7 +134,7 @@ function quiz(lib, opts, ids, kind = "quiz", done = []) {
       }
 
       const nextBtn = h("button", { type: "button", class: "primary big", id: "nextBtn", onclick: goOn },
-        i + 1 === ids.length ? "See results" : "Next question");
+        i + 1 === deck.length ? "See results" : "Next question");
       actions.append(nextBtn);
       announce.textContent = ok ? `Correct. ${q.correct}` : `Not quite. The answer is ${q.correct}`;
       window.scrollTo(0, 0); // long options may have been scrolled to; the card starts at the top
@@ -158,20 +159,12 @@ function quiz(lib, opts, ids, kind = "quiz", done = []) {
     if (finished) return;
     finished = true;
     db.saveUnfinished(null); // before saving, so a finished quiz is never offered again
-    const s = summarise(answers);
-    const session = {
-      id: db.uid(), libraryId: lib.id, date: Date.now(), kind,
-      qCol: opts.qCol, aCol: opts.aCol, qName: lib.headers[opts.qCol], aName: lib.headers[opts.aCol],
-      // The filters used, with column names (not indexes) so history stays readable.
-      filters: (opts.filters ?? []).map((f) => ({ col: lib.headers[f.col], values: f.values })),
-      ...s, // total, correct, percent, missed
-      answers: savedAnswers(lib, opts, answers),
-    };
+    const saved = deckSessions(deck, answers, kind, Date.now(), db.uid);
     const left = leaveCheck();
     let warning = null;
-    try { await db.saveSession(session); } catch (err) { warning = `This result is not in your history. ${err.message}`; }
+    try { await db.saveSessions(saved); } catch (err) { warning = `This result is not in your history. ${err.message}`; }
     if (left()) return; // the user pressed Back while the result was being saved
-    go("results", lib, session, opts, warning);
+    go("results", deck, answers, saved, warning);
   };
 
   // Exit button in the top bar: leaves at once, with no question asked and nothing saved.
@@ -187,18 +180,21 @@ function quiz(lib, opts, ids, kind = "quiz", done = []) {
 export async function offerResume() {
   const saved = readUnfinished(db.takeUnfinished());
   if (!saved) return;
-  let lib;
-  try { lib = await db.getLibrary(saved.libraryId); } catch (err) { return toast(err.message); }
-  if (!fitsLibrary(saved, lib)) return;
+  let libs;
+  try { libs = await Promise.all(saved.parts.map((p) => db.getLibrary(p.libraryId))); } catch (err) { return toast(err.message); }
+  const deck = rebuildDeck(saved, libs);
+  if (!deck) return;
 
+  const name = saved.parts.length > 1 ? "Cards to review" : deck[0].lib.name;
   const dialog = h("dialog", { class: "sheet resume", "aria-labelledby": "resumeTitle", onclose: () => dialog.remove() },
     h("h2", { id: "resumeTitle" }, "Continue your quiz?"),
-    h("p", {}, `${lib.name}: ${saved.answers.length} of ${saved.ids.length} answered.`),
+    h("p", {}, `${name}: ${saved.answers.length} of ${deck.length} answered.`),
     h("div", { class: "row end" },
       h("button", { type: "button", onclick: () => dialog.close() }, "No, discard it"),
-      h("button", { type: "button", class: "primary", onclick: () => {
+      // autofocus: otherwise the dialog focuses its first button, and Enter would discard the quiz.
+      h("button", { type: "button", class: "primary", autofocus: true, onclick: () => {
         dialog.close();
-        go("quiz", lib, saved.opts, saved.ids, saved.kind, saved.answers);
+        go("quiz", deck, saved.kind, saved.answers);
       } }, "Continue")));
   document.body.append(dialog);
   dialog.showModal();

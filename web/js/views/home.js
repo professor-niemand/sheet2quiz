@@ -4,18 +4,20 @@
  * Shows, top to bottom:
  *   1. Import, which takes one or several spreadsheets (they can also be dropped on the screen)
  *   2. a search box, from SEARCH_FROM libraries
- *   3. how many cards are to review, if any
+ *   3. how many cards are to review, if any, with Practise to ask them all, mixed
  *   4. the libraries, most recently used first, each with a bar of its card states
  * Without libraries: how it works, Import, and "Try a sample".
  *
- * Opens: "setup" (tap a library), "import" (chosen or dropped files). Registered as "home".
+ * Opens: "setup" (tap a library), "import" (chosen or dropped files), "quiz" (Practise).
+ * Registered as "home".
  */
 import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
-import { findCards, guessColumns } from "../engine.js";
-import { groupCards } from "../stats.js";
+import { shuffle } from "../engine.js";
+import { libraryStates, reviewDeck } from "../stats.js";
+import { stateBar, legend } from "../parts.js";
 import { tileLetters, tileColour, lastUsed, sortByUse, searchLibraries, dayText } from "../library.js";
 
 const SEARCH_FROM = 6; // a shorter list is quicker to look through than to search
@@ -57,30 +59,18 @@ window.addEventListener("drop", (e) => {
 // ---------- The list ----------
 
 /**
- * The states of a library's cards, { known, review, unasked } as numbers, or null when it was
- * never studied. Uses the question and answer columns chosen last on the setup screen.
+ * { lib, saved, states } of a library that has been studied, otherwise null (which saves
+ * reading every row). The states use the question and answer columns chosen last on the setup
+ * screen.
  */
-function cardStates(lib, sessions) {
-  if (!sessions.some((s) => s.libraryId === lib.id)) return null; // saves reading every row
-  const saved = db.loadChoices(lib.id), guess = guessColumns(lib.headers);
-  const column = (value, other) => (Number.isInteger(value) && value >= 0 && value < lib.headers.length ? value : other);
-  const opts = { qCol: column(saved.qCol, guess.qCol), aCol: column(saved.aCol, guess.aCol) };
-  const { known, review, unasked } = groupCards(lib, opts, findCards(lib, opts).ids, sessions);
-  return { known: known.length, review: review.length, unasked: unasked.length };
+function study(lib, sessions) {
+  if (!sessions.some((s) => s.libraryId === lib.id)) return null;
+  const saved = db.loadChoices(lib.id);
+  return { lib, saved, states: libraryStates(lib, saved, sessions) };
 }
 
-/** The bar of a library: one part per card state, as wide as its number of cards. */
-function stateBar(states) {
-  const bar = h("span", { class: "states", role: "img",
-    "aria-label": states ? `${states.known} known, ${states.review} to review, ${states.unasked} not asked yet` : "No cards asked yet" });
-  for (const [name, count] of Object.entries(states ?? {})) {
-    if (!count) continue;
-    const part = h("span", { class: `state-${name}` });
-    part.style.flexGrow = count; // the security rule blocks style attributes, but not this
-    bar.append(part);
-  }
-  return bar;
-}
+/** The numbers for a library's bar, or null when it was never studied. */
+const counts = (states) => states && { known: states.known.length, review: states.review.length, unasked: states.unasked.length };
 
 /** One library: tile, name, bar, size and when it was last used. The whole row opens its setup. */
 function libraryRow(lib, states, usedAt) {
@@ -93,13 +83,10 @@ function libraryRow(lib, states, usedAt) {
     icon("next")));
 }
 
-/** "12 cards to review", or null when there are none. */
-const reviewBanner = (count) => (!count ? null : h("div", { class: "review-banner" }, icon("review", 24),
-  h("div", {}, h("strong", {}, `${plural(count, "card")} to review`), h("p", {}, "Missed the last time you were asked"))));
-
-/** What the three colours of the bars mean. */
-const legend = () => h("p", { class: "legend" },
-  [["known", "Known"], ["review", "To review"], ["unasked", "Not asked yet"]].map(([name, label]) => h("span", {}, h("span", { class: `dot state-${name}` }), label)));
+/** "12 cards to review" with Practise, or null when there are none. `deck` holds those cards. */
+const reviewBanner = (deck) => (!deck.length ? null : h("div", { class: "review-banner" }, icon("review", 24),
+  h("div", {}, h("strong", {}, `${plural(deck.length, "card")} to review`), h("p", {}, "Missed the last time you were asked")),
+  h("button", { type: "button", class: "primary", onclick: () => go("quiz", shuffle(deck), "review") }, "Practise")));
 
 /** The search box and the list it narrows. Only the list is redrawn while typing. */
 function libraryList(libs, rows) {
@@ -149,15 +136,15 @@ async function home() {
 
   const used = lastUsed(sessions);
   const rows = new Map();
-  let toReview = 0;
+  const studied = [];
   for (const lib of libs) {
-    const states = cardStates(lib, sessions);
-    toReview += states?.review ?? 0;
-    rows.set(lib.id, libraryRow(lib, states, used.get(lib.id)));
+    const found = study(lib, sessions);
+    if (found) studied.push(found);
+    rows.set(lib.id, libraryRow(lib, counts(found?.states), used.get(lib.id)));
   }
   const { box, list } = libraryList(libs, rows);
   mount(h("div", { class: "page-head" }, title, importButton), picker,
-    box, reviewBanner(toReview), legend(), list);
+    box, reviewBanner(reviewDeck(studied)), legend(), list);
 }
 
 register("home", home);

@@ -188,6 +188,8 @@ ul.summary { margin-top: 14px; }
 .search input { margin: 0; padding-left: 46px; }
 .review-banner { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 14px 16px; border-radius: var(--r-panel); background: var(--review-bg); color: var(--review-text); }
 .review-banner svg { flex: none; }
+.review-banner > div { flex: 1; min-width: 0; }
+.review-banner button { flex: none; }
 .review-banner p { margin: 0; font-size: .875rem; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; color: var(--muted); font-size: .8125rem; }
 .legend > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -291,32 +293,54 @@ body.in-quiz .container { display: flex; flex-direction: column; min-height: cal
 
 /* ---------- 10. Results and history ---------- */
 .verdict { margin: 18px 0 8px; font-weight: 700; }
-/* Past quizzes: one rounded container, rows divided by hairlines */
-ul.cards, ul.plain { margin: 0; padding: 0; list-style: none; }
-ul.cards { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); }
-ul.cards > li { padding: 14px 16px; border-top: 1px solid var(--line); }
-ul.cards > li:first-child { border-top: 0; }
-.session-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.session-head > :first-child { margin-right: auto; } /* keeps labels such as "Retry" next to the score */
+ul.plain { margin: 0; padding: 0; list-style: none; }
 .pill { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ring { position: relative; width: 160px; height: 160px; margin: 20px auto 8px; }
+/* The score card: ring on the left, what changed on the right (below it when narrow) */
+.score-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 20px; }
+.ring { position: relative; flex: none; width: 140px; height: 140px; }
 .ring svg { width: 100%; height: 100%; }
 .ring-track { stroke: var(--track); }
-.ring-value { stroke: var(--accent); }
+.ring-value { stroke: var(--ok); }
 .ring-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .score { font-size: 1.875rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
-dl.stats { display: flex; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); }
-dl.stats > div { flex: 1; padding: 12px 6px; text-align: center; border-left: 1px solid var(--line); }
-dl.stats > div:first-child { border-left: 0; }
-dl.stats dt { color: var(--muted); font-size: .8125rem; }
-dl.stats dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-ul.plain li { display: flex; flex-direction: column; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-ul.plain li:first-child { border-top: 0; }
-.caption { margin: 16px 0 0; }
-.trend { display: block; width: 100%; height: 72px; margin: 0 0 16px; }
+.score-text { flex: 1 1 9rem; min-width: 0; }
+.change { margin-bottom: 6px; font-size: 1.125rem; }
+.missed-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0 0; }
+.missed-head h2 { margin: 0; }
+button.soft { border-color: transparent; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+/* A missed card (parts.js) */
+.missed { overflow-wrap: anywhere; }
+.missed > span { display: block; }
+.missed-question { display: block; line-height: 1.35; white-space: pre-line; }
+.missed p { margin: 6px 0 0; white-space: pre-line; }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.mark { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 12px; border-radius: 14px; font-size: .875rem; font-weight: 700; }
+.mark svg { flex: none; }
+.mark > span { min-width: 0; }
+.mark.right { background: var(--ok-bg); color: var(--ok-text); }
+.mark.wrong { background: var(--bad-bg); color: var(--bad-text); }
+.note { margin-top: 12px; }
+.pair-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.pair-buttons button { flex: 1 1 8rem; }
+/* Progress */
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; }
+.panel-head h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.panel-head p { margin: 0; }
+.panel-head select { width: auto; max-width: 100%; margin: 0; }
+.trend { display: block; width: 100%; height: auto; }
+.trend line { stroke: var(--line); }
 .trend polyline { stroke: var(--accent); }
 .trend circle { fill: var(--accent); }
-.bar { margin-top: 8px; } /* a <progress>; its looks are in section 8 */
+.categories li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 3em; align-items: center; gap: 12px; padding: 4px 0; }
+.category-name { font-weight: 600; overflow-wrap: anywhere; }
+.category-percent { color: var(--muted); font-size: .875rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.categories + .legend { margin: 10px 0 0; }
+.past li { border-top: 1px solid var(--line); }
+button.session { gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; }
+button.session:hover strong { color: var(--accent); }
+button.session > svg { flex: none; color: var(--muted); }
+.session-text { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.session-score { flex: none; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
 .save-warning { border-color: var(--bad); background: var(--bad-bg); }
 
 /* ---------- 11. Settings and help ---------- */
@@ -340,4 +364,5 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 
 /* ---------- 12. Misc ---------- */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); /* clears the bottom bar and the sticky action bars */ z-index: 10; max-width: 90vw; padding: 10px 16px; transform: translateX(-50%); border-radius: var(--r-button); background: var(--toast-bg); color: var(--toast-fg); }
+.toast { display: flex; align-items: center; gap: 12px; width: max-content; position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); /* clears the bottom bar and the sticky action bars */ z-index: 10; max-width: 90vw; padding: 10px 16px; transform: translateX(-50%); border-radius: var(--r-button); background: var(--toast-bg); color: var(--toast-fg); }
+.toast button { flex: none; border-color: var(--toast-fg); background: transparent; color: var(--toast-fg); font-weight: 700; }

@@ -28,7 +28,7 @@ import { icon } from "../icons.js";
 import { go, back, refresh, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
 import { findCards, selectCards, columnValues, filterValues, valueLabel, guessColumns, guessedByName, questionCount, savedCount, questionsToAsk, columnsToShow } from "../engine.js";
-import { groupCards } from "../stats.js";
+import { groupCards, deckOf } from "../stats.js";
 
 const DEFAULT_COUNT = 10;     // number of questions until the user chooses another
 const COUNT_CHOICES = [5, 10, 20];
@@ -314,7 +314,8 @@ async function setup(lib) {
       db.saveChoices(lib.id, { qCol, aCol, set, count: wanted, filters: active, show: [...shown] });
     } catch { toast("These choices could not be saved for next time."); } // the quiz itself still works
     // Cards to review were chosen for being wrong, so their score must not count in the average.
-    go("quiz", lib, { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids, set === "review" ? "review" : "quiz");
+    const opts = { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) };
+    go("quiz", deckOf(lib, opts, ids), set === "review" ? "review" : "quiz");
   };
 
   const renaming = renameDialog(lib);

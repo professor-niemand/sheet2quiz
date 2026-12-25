@@ -6,15 +6,17 @@
  *   parse.js    reads CSV / XLSX files
  *   db.js       saving and loading (IndexedDB), backup, storage protection
  *   backup.js   checks a backup file before it is saved (tested in Node)
+ *   stats.js    past quizzes: scores, card states, sessions (tested in Node)
  *   resume.js   keeps an unfinished quiz (tested in Node)
  *   library.js  tiles, order and search of the library list (tested in Node)
  *   version.js  the version number and the address of the code
  *   ui.js       DOM helpers, toast, file download
+ *   parts.js    pieces shared by screens: state bar, missed card
  *   icons.js    inline SVG icons
  *   router.js   opens screens by name, Back button (tested in Node)
  *   theme.js    colour theme (plain script in <head>)
  *   update.js   offline cache and "New version ready"
- *   views/      one file per screen: home, import, setup, quiz, results, history, settings, help
+ *   views/      one file per screen: home, import, setup, quiz, results, progress, session, settings, help
  *
  * This file only wires things together: it loads the views (each registers itself with
  * the router), fills the bottom bar, opens the home screen and turns on offline use.
@@ -30,7 +32,8 @@ import "./views/import.js";
 import "./views/setup.js";
 import { offerResume } from "./views/quiz.js";
 import "./views/results.js";
-import "./views/history.js";
+import "./views/progress.js";
+import "./views/session.js";
 import "./views/settings.js";
 import "./views/help.js";
 

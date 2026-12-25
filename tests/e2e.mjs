@@ -74,6 +74,9 @@ async function open(place) {
 }
 const goHome = () => open("home");
 
+/** From the results screen: Done, then the Progress tab, which shows the library used last. */
+const pastQuizzes = async () => { await btn("Done").click(); await open("progress"); await page.waitForSelector("button.session"); };
+
 /** Open the setup screen of a library on the first tab. */
 const study = async (library) => { await library.locator("button.lib").click(); await page.waitForSelector("#qCol"); };
 
@@ -245,13 +248,16 @@ try {
 
   // ----- Results and history (history must name both filters) -----
   await page.waitForSelector(".score");
-  assert.equal((await page.locator(".score").innerText()).replace(/\s+/g, " "), "1 / 2");
+  assert.equal((await page.locator(".score").innerText()).replace(/\s+/g, " "), "1/2");
   assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden again on the results screen");
-  await btn("Past quizzes").click();
-  await page.waitForSelector("li.session");
-  assert.equal(await page.locator("li.session").count(), 1, "one quiz in history");
-  const line = await page.locator("li.session").innerText();
-  assert.match(line, /Continent \(Europe\); Language \(French, Spanish\)/, "history lists both filters");
+  await pastQuizzes();
+  assert.equal(await page.locator("button.session").count(), 1, "one quiz in history");
+  assert.match(await page.locator("button.session").innerText(), /Europe, (French, Spanish|Spanish, French)/, "the list names the filter values");
+  await page.locator("button.session").click();
+  await page.getByRole("button", { name: "Delete this quiz" }).waitFor();
+  assert.match(await page.locator("#app").innerText(), /Continent \(Europe\); Language \(French, Spanish\)/, "its own screen lists both filters");
+  assert.equal(await page.locator(".missed").count(), 1, "and the card that was missed");
+  assert.match(await page.locator(".missed").innerText(), /Your pick: .+\s+Answer: /);
 
   // ----- Everything is remembered per library, and can be changed again before the next quiz -----
   await goHome();
@@ -276,8 +282,8 @@ try {
   await study(rows.first());
   await page.locator(".menu summary").click();
   await btn("Past quizzes").click();
-  await page.waitForSelector("li.session");
-  assert.equal(await page.locator("li.session").count(), 1, "the exited quiz was not saved");
+  await page.waitForSelector("button.session");
+  assert.equal(await page.locator("button.session").count(), 1, "the exited quiz was not saved");
 
   // ----- Settings: four themes, and the choice is remembered -----
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? "auto");
@@ -384,10 +390,9 @@ try {
     else await page.locator("#nextBtn").click();
   }
   await page.waitForSelector(".score");
-  await btn("Past quizzes").click();
-  await page.waitForSelector("li.session");
-  assert.equal(await page.locator("li.session").count(), 1, "one result saved");
-  assert.match(await page.locator("li.session").innerText(), /Topic \((A, No Topic|No Topic, A)\)/, "history names the blank value");
+  await pastQuizzes();
+  assert.equal(await page.locator("button.session").count(), 1, "one result saved");
+  assert.match(await page.locator("button.session").innerText(), /A, No Topic|No Topic, A/, "history names the blank value");
 
   // ----- Nothing to ask: the setup screen says why -----
   await studyCsv("one-answer", "Q,A\n1,yes\n2,yes\n");
@@ -424,7 +429,7 @@ try {
   await goHome();
   assert.equal(await libCount(), 3, "nothing restored after Cancel");
 
-  // ----- Restore: a good, older file. Its score bar must not use a style attribute -----
+  // ----- Restore: a good, older file. Past quizzes must not use a style attribute -----
   await open("settings");
   page.once("dialog", (d) => d.accept());
   await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [oldSession] }));
@@ -432,11 +437,8 @@ try {
   const oldRow = row("Old backup");
   await open("progress");
   await page.locator("#progressLibrary").selectOption({ label: "Old backup" });
-  await page.locator("li.session", { hasText: "Country (Spain)" }).waitFor();
-  await page.waitForSelector("li.session");
-  assert.match(await page.locator("li.session").innerText(), /Country \(Spain\)/, "the older single filter is shown");
-  assert.equal(await page.locator("progress.bar").evaluate((el) => el.value), 50, "score bar shows 50%");
-  assert.equal(await page.locator("#app [style]").count(), 0, "no style attributes built from stored data");
+  await page.locator("button.session", { hasText: "Spain" }).waitFor();
+  assert.equal(await page.locator(".past [style]").count(), 0, "no style attributes built from stored data");
 
   // ----- Failed saves: a message, nothing half saved, and the results still show -----
   /** Make every save fail (as a full disk would), or work again. */
@@ -490,31 +492,40 @@ try {
   await page.waitForSelector(".score");
 
   // ----- A retry is saved and labelled, but does not change the average, best or last score -----
-  /** Answer the question on screen, right or wrong on purpose, and continue. */
-  const answer = async (right) => {
+  /** Answer the question on screen, wrongly only for the word `miss` (the order is shuffled), and continue. */
+  const answer = async (miss) => {
     await page.waitForSelector(".option");
-    const correct = { one: "uno", two: "dos" }[await page.locator(".question").innerText()];
-    await page.locator(".option", right ? { hasText: correct } : { hasNotText: correct }).first().click();
+    const word = await page.locator(".question").innerText();
+    const correct = { one: "uno", two: "dos" }[word];
+    await page.locator(".option", word === miss ? { hasNotText: correct } : { hasText: correct }).first().click();
     await page.locator("#nextBtn").click();
   };
-  const lastTime = () => page.locator(".stats > div", { hasText: "Last time" }).locator("dd").innerText();
+  const change = () => page.locator(".change").innerText();
   await studyCsv("numbers", "Word,Meaning\none,uno\ntwo,dos\n");
   await setCount("2");
   await start().click();
-  await answer(true);
-  await answer(false);
+  await answer("two");
+  await answer("two");
   await page.waitForSelector(".score");
-  assert.equal(await lastTime(), "First quiz");
-  await btn("Retry missed").click();
-  await answer(true);
-  await page.locator(".score", { hasText: "1 / 1" }).waitFor();
-  assert.equal(await lastTime(), "50%", "last time is the quiz before the retry");
-  await btn("Past quizzes").click();
-  await page.waitForSelector("li.session");
-  assert.equal(await page.locator("li.session").count(), 2, "quiz and retry are both listed");
-  assert.deepEqual(await page.locator(".stats dd").allInnerTexts(), ["1", "50%", "50%"], "only the quiz counts");
-  assert.deepEqual(await page.locator("li.session").first().locator(".pill").allInnerTexts(), ["Retry", "100%"]);
-  assert.deepEqual(await page.locator("li.session").last().locator(".pill").allInnerTexts(), ["50%"]);
+  assert.equal(await change(), "First quiz");
+  assert.match(await page.locator(".missed").innerText(), /two\s+Your pick: uno\s+Answer: dos/, "results show the pick and the right answer");
+  await btn("Retry these").click();
+  await answer();
+  await page.locator(".score", { hasText: "1/1" }).waitFor();
+  assert.equal(await change(), "Last quiz: 50%", "compared with the quiz before the retry");
+  await pastQuizzes();
+  assert.equal(await page.locator("button.session").count(), 2, "quiz and retry are both listed");
+  assert.match(await page.locator(".average").innerText(), /Average 50%\s+1 quiz · best 50%/, "only the quiz counts");
+  assert.match(await page.locator("button.session").first().innerText(), /1 missed card\s+Retry\s+1\/1/);
+  assert.match(await page.locator("button.session").last().innerText(), /All cards\s+1\/2/);
+
+  // ----- Delete one past quiz, with Undo -----
+  await page.locator("button.session").last().click();
+  await btn("Delete this quiz").click();
+  await title("Progress").waitFor();
+  await page.waitForFunction(() => document.querySelectorAll("button.session").length === 1);
+  await btn("Undo").click();
+  await page.waitForFunction(() => document.querySelectorAll("button.session").length === 2);
   const saved = await page.evaluate(async () => (await (await import("/js/db.js")).allSessions()).sort((a, b) => b.date - a.date)[0]);
   assert.equal(saved.kind, "retry");
   assert.deepEqual(saved.answers.map((a) => [typeof a.key, a.ok]), [["string", true]], "answers are saved with a key");
@@ -523,6 +534,50 @@ try {
   assert.equal(await row("numbers").locator(".states").getAttribute("aria-label"), "2 known, 0 to review, 0 not asked yet");
   assert.match(await rows.first().innerText(), /numbers\s+2 cards · Today/, "the library used last comes first");
   assert.match(await page.locator(".review-banner").innerText(), /^1 card to review/, "the one missed in the very first quiz");
+
+  // ----- Practise: cards to review from two libraries, saved as one review each -----
+  await studyCsv("colours", "Word,Meaning\nred,rojo\nblue,azul\n");
+  await setCount("1");
+  await start().click();
+  await page.waitForSelector(".option");
+  const wrong = { red: "azul", blue: "rojo" }[await page.locator(".question").innerText()];
+  await page.locator(".option", { hasText: wrong }).click();
+  await page.locator("#nextBtn").click();
+  await page.waitForSelector(".score");
+  await goHome();
+  await btn("Practise").click();
+  await page.locator(".option").first().click();
+  await page.reload();
+  await page.locator("dialog.resume").waitFor();
+  assert.match(await page.locator("dialog.resume").innerText(), /Cards to review: 1 of 2 answered/);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Continue", "Enter continues, not discards");
+  await page.keyboard.press("Enter");
+  await page.locator(".option").first().click();
+  await page.locator("#nextBtn").click();
+  await page.waitForSelector(".score");
+  assert.equal(await change(), "Cards from 2 libraries");
+  const practised = await page.evaluate(async () => (await (await import("/js/db.js")).allSessions()).sort((a, b) => b.date - a.date).slice(0, 2));
+  assert.deepEqual(practised.map((x) => [x.kind, x.total]), [["review", 1], ["review", 1]]);
+  assert.notEqual(practised[0].libraryId, practised[1].libraryId);
+  await removeLibrary("colours");
+
+  // ----- Progress by category -----
+  await studyCsv("groups", "Word,Meaning,Group\none,uno,low\ntwo,dos,low\nnine,nueve,high\n");
+  await start().click();
+  for (let n = 0; n < 3; n++) {
+    await page.locator(".option").first().click();
+    await page.locator("#nextBtn").click();
+  }
+  await page.waitForSelector(".score");
+  await pastQuizzes();
+  assert.deepEqual(await page.locator(".category-name").allInnerTexts(), ["low", "high"]);
+  await page.selectOption("#categoryColumn", { label: "Word" });
+  assert.equal(await page.locator(".categories li").count(), 3);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `progress fits at ${width}px`);
+  }
+  await removeLibrary("groups");
 
   // ----- Security rule: a large XLSX still imports (the reader needs a worker for it) -----
   await importOne({ name: "large.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: largeXlsx() });

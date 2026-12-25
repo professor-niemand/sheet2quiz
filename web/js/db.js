@@ -16,7 +16,7 @@
  * Depends on: backup.js (checks a backup file before it is saved), stats.js and library.js (keep
  * history and saved choices right when a library's cards are replaced).
  * Exports: uid, saveLibrary, updateLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
- *          listSessions, allSessions, loadChoices, saveChoices, exportAll, importAll,
+ *          saveSessions, deleteSession, listSessions, allSessions, loadChoices, saveChoices, exportAll, importAll,
  *          lastBackup, noteBackup, saveUnfinished, takeUnfinished, protectStorage, storageStatus
  */
 import { parseBackup } from "./backup.js";
@@ -119,6 +119,9 @@ export async function deleteLibrary(id) {
 
 // ---------- Quiz history ----------
 export const saveSession = (sess) => tx("sessions", "readwrite", (s) => s.put(sess));
+/** Save several sessions, all or none: a mixed practice has one per library. */
+export const saveSessions = (list) => tx("sessions", "readwrite", (s) => { for (const sess of list) s.put(sess); });
+export const deleteSession = (id) => tx("sessions", "readwrite", (s) => s.delete(id));
 export const listSessions = (libraryId) => tx("sessions", "readonly", (s) => s.index("libraryId").getAll(libraryId));
 export const allSessions = () => tx("sessions", "readonly", (s) => s.getAll());
 

@@ -18,7 +18,7 @@ There is no build step. What is in `web/` is what ships.
 | Want to change... | Look in |
 |---|---|
 | How questions, options or scores are made | `web/js/engine.js` (pure functions, has tests) |
-| Averages, and which cards are known or to review | `web/js/stats.js` (pure functions, has tests) |
+| Averages, past quizzes, and which cards are known or to review | `web/js/stats.js` (pure functions, has tests) |
 | Reading CSV / XLSX files | `web/js/parse.js` (has tests) |
 | Saving, loading, backup, storage protection | `web/js/db.js` |
 | Offline cache and the "New version ready" bar | `web/sw.js` (has tests), `web/js/update.js` |
@@ -31,6 +31,7 @@ There is no build step. What is in `web/` is what ships.
 | The sample library | `samples/world-capitals.csv` and its copy in `web/samples/` (a test checks they match) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
+| State bar and missed card, shared by screens | `web/js/parts.js` |
 | Shared DOM helpers, icons | `web/js/ui.js`, `icons.js` |
 
 Screens never import each other. A screen opens another with `go("name", ...args)` from `router.js`, goes back with `back()`, and registers itself with `register("name", fn)` at the bottom of its file.
