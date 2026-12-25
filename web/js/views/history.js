@@ -31,6 +31,16 @@ function trend(oldestFirst) {
     svgEl("circle", { cx: x(pts.length - 1), cy: y(pts[pts.length - 1].percent), r: 4 })); // mark the latest quiz
 }
 
+/**
+ * Describe the filters a past quiz used, e.g. " Filters: Continent (Europe); Language (Spanish)."
+ * Quizzes saved by earlier versions stored a single `filter` instead of a `filters` list;
+ * both are understood.
+ */
+function filterText(session) {
+  const list = session.filters ?? (session.filter ? [session.filter] : []);
+  return list.length ? ` Filters: ${list.map((f) => `${f.col} (${f.values.join(", ")})`).join("; ")}.` : "";
+}
+
 async function history(lib) {
   const list = (await db.listSessions(lib.id)).sort((a, b) => b.date - a.date); // newest first
   const avg = list.length ? Math.round(list.reduce((n, x) => n + x.percent, 0) / list.length) : 0;
@@ -55,7 +65,7 @@ async function history(lib) {
               h("strong", {}, `${x.correct} of ${plural(x.total, "question")}`),
               h("span", { class: "pill" }, `${x.percent}%`)),
             h("p", { class: "muted" }, fmtDate(x.date)),
-            h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${x.filter ? ` Categories in ${x.filter.col}: ${x.filter.values.join(", ")}.` : ""}`),
+            h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${filterText(x)}`),
             h("div", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${x.percent}%` })))))
         ]
   );

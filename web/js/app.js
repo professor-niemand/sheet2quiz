@@ -31,6 +31,9 @@ document.getElementById("brand").addEventListener("click", () => {
   go("home");
 });
 
+// The Exit button is hidden until a quiz starts (see setExit in ui.js). It only needs its label here.
+document.getElementById("exitBtn").replaceChildren(icon("exit", 18), h("span", {}, "Exit"));
+
 // The theme button cycles Auto, Light, Dim, Dark. It sits in the app bar so the theme
 // can be changed from any screen, including mid-quiz (handy for reading at night).
 const themeBtn = document.getElementById("themeBtn");

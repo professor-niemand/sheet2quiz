@@ -4,7 +4,7 @@
  * Nothing here knows about quizzes or libraries. It only builds DOM, shows messages
  * and saves files, so views stay short and readable.
  *
- * Exports: h, svgEl, mount, toast, download, fmtDate, plural
+ * Exports: h, svgEl, mount, setExit, toast, download, fmtDate, plural
  */
 
 const root = document.getElementById("app"); // every view renders into this element
@@ -51,6 +51,21 @@ export function mount(...nodes) {
     title.tabIndex = -1; // focusable by script only, not part of the Tab order
     title.focus({ preventScroll: true });
   }
+}
+
+/**
+ * Show or hide the Exit button in the app bar.
+ *   setExit(fn)    show it; clicking it runs fn immediately (no confirmation)
+ *   setExit(null)  hide it
+ * It lives in the sticky app bar, so it stays visible while the page scrolls. While it is
+ * showing, the body gets the class "in-quiz" so the stylesheet can make room for it on small
+ * screens. The quiz screen turns it on; the router turns it off whenever another screen opens.
+ */
+export function setExit(fn) {
+  const btn = document.getElementById("exitBtn");
+  btn.hidden = !fn;
+  btn.onclick = fn || null;
+  document.body.classList.toggle("in-quiz", Boolean(fn));
 }
 
 /** Show a short message at the bottom of the screen for a few seconds. */

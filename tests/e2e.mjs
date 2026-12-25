@@ -1,9 +1,10 @@
 // Browser smoke test: drives the real app in Chromium through the whole user journey.
 // Run with: npm run test:e2e   (needs Playwright with a browser, and python3 for a static server)
 //
-// Covers: import (CSV and XLSX), home actions and hints, category filter, choosing which
-// columns show after an answer (and remembering that choice), the quiz, results, history,
-// the theme button, and loading again while offline.
+// Covers: import (CSV and XLSX), home actions and hints, several filters that must all match,
+// choosing which columns show after an answer (and remembering all of it), the quiz, the Exit
+// button, results, history, the theme button, loading again while offline, and empty cells
+// being left off the card.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -26,16 +27,28 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
 const btn = (name) => page.getByRole("button", { name });
 const body = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-const chip = (text) => page.locator(".show-cols .chip", { hasText: text }).locator("input");
+const chip = (text) => page.locator(".show-cols .chip", { hasText: text }).locator("input"); // "Show after answering" boxes
+const filter = (n) => page.locator(".filter").nth(n);                                         // n-th filter block
+const available = () => page.locator("p.hint[aria-live=polite]").innerText();                 // "N cards match..."
+
+/** In filter block n, leave only the listed values ticked. */
+async function keepOnly(n, wanted) {
+  const chips = filter(n).locator(".chip");
+  for (let i = 0; i < (await chips.count()); i++) {
+    const text = (await chips.nth(i).innerText()).trim();
+    if (!wanted.includes(text)) await chips.nth(i).locator("input").uncheck();
+  }
+}
 
 try {
   await page.goto(`http://localhost:${PORT}/`);
 
-  // ----- Home: actions, hints, no Export -----
+  // ----- Home: actions, hints, no Export, Exit hidden -----
   assert.equal(await page.locator(".action").count(), 3, "three actions: import, back up, restore");
   assert.equal(await page.locator(".action .hint").count(), 3, "every action explains itself");
   assert.equal(await btn(/export/i).count(), 0, "Export button is gone");
   assert.ok(await page.locator(".status").count(), "storage status line shown");
+  assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden outside a quiz");
 
   // ----- Import a CSV and an XLSX -----
   for (const file of ["samples/world-capitals.csv", "samples/world-capitals.xlsx"]) {
@@ -44,11 +57,24 @@ try {
   }
   assert.equal(await page.locator("ul.cards > li").count(), 2, "both imports listed");
 
-  // ----- Setup: filter to Europe, 3 questions, hide two columns after answers -----
+  // ----- Setup: two filters that must BOTH match -----
   await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click();
-  await page.selectOption("#filterCol", "2"); // Continent
-  await page.locator(".values:not(.show-cols) input").evaluateAll((els) => els.forEach((e) => (e.checked = e.value === "Europe")));
-  await page.fill("#count", "3");
+  assert.equal(await page.locator(".filter").count(), 0, "no filters to start with");
+  assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden on the setup screen");
+
+  await btn("Add filter").click();
+  assert.equal(await filter(0).locator(".filter-col").inputValue(), "2", "first filter suggests Continent");
+  await keepOnly(0, ["Europe"]);
+  assert.match(await available(), /^3 cards match/, "Europe: France, Spain, Italy");
+
+  await btn("Add filter").click();
+  assert.equal(await filter(1).locator(".filter-col").inputValue(), "3", "second filter suggests Language");
+  assert.ok(await filter(0).locator('.filter-col option[value="3"]').isDisabled(), "a column can only be used once");
+  await keepOnly(1, ["French", "Spanish"]);
+  assert.match(await available(), /^2 cards match/, "Europe AND (French or Spanish): France, Spain");
+
+  // ----- Setup: hide two columns on the card -----
+  await page.fill("#count", "2");
   await page.locator("details.show-panel summary").click();
   await chip("Fun fact").uncheck();
   await chip("Language").uncheck();
@@ -57,40 +83,58 @@ try {
   assert.ok(await chip("Capital").isDisabled(), "answer column locked on");
   await btn("Start quiz").click();
 
-  // ----- Quiz: three questions, one deliberately wrong -----
-  let wrongOnce = false;
-  for (let n = 0; n < 3; n++) {
+  // ----- Quiz: two questions, the second answered wrongly on purpose -----
+  assert.ok(await page.locator("#exitBtn").isVisible(), "Exit is visible during a quiz");
+  for (let n = 0; n < 2; n++) {
     await page.waitForSelector(".option");
     const q = await page.locator(".question").innerText();
-    assert.ok(["France", "Spain", "Italy"].includes(q), "filter respected: " + q);
+    assert.ok(["France", "Spain"].includes(q), "both filters respected: " + q);
     assert.equal(await page.locator(".qlabel").innerText(), "Country", "question column named above the question");
-    assert.ok((await page.locator(".option").count()) >= 3);
-    const rightAnswer = { France: "Paris", Spain: "Madrid", Italy: "Rome" }[q];
-    const pick = !wrongOnce && n === 1 ? page.locator(".option").first() : page.locator(".option", { hasText: rightAnswer }).first();
-    if (!wrongOnce && n === 1) wrongOnce = true;
+    const rightAnswer = { France: "Paris", Spain: "Madrid" }[q];
+    const pick = n === 1 ? page.locator(".option", { hasNotText: rightAnswer }).first() : page.locator(".option", { hasText: rightAnswer }).first();
     await pick.click();
     await page.waitForSelector(".flashcard");
     assert.ok((await page.locator(".option .tag").count()) >= 1, "right/wrong tagged with text");
     assert.equal(await page.locator(".flashcard tr").count(), 3, "only the chosen columns shown");
     assert.equal(await page.locator(".flashcard th", { hasText: "Fun fact" }).count(), 0, "hidden column not shown");
     assert.equal(await page.locator(".flashcard .is-answer").count(), 1, "answer row emphasised");
+    assert.ok(await page.locator("#exitBtn").isVisible(), "Exit still visible after answering");
     await page.locator("#nextBtn").click();
   }
 
-  // ----- Results and history -----
+  // ----- Results and history (history must name both filters) -----
   await page.waitForSelector(".score");
-  console.log("score:", (await page.locator(".score").innerText()).replace(/\s+/g, " "));
+  assert.equal((await page.locator(".score").innerText()).replace(/\s+/g, " "), "1 / 2");
+  assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden again on the results screen");
   await btn("History").click();
-  await page.waitForSelector("ul.cards li");
-  assert.equal(await page.locator("ul.cards li").count(), 1, "one quiz in history");
+  await page.waitForSelector("li.session");
+  assert.equal(await page.locator("li.session").count(), 1, "one quiz in history");
+  const line = await page.locator("li.session").innerText();
+  assert.match(line, /Continent \(Europe\); Language \(French, Spanish\)/, "history lists both filters");
 
-  // ----- The column choice is remembered, and can be changed again before the next quiz -----
+  // ----- Everything is remembered per library, and can be changed again before the next quiz -----
   await btn("Libraries").click();
   await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click();
+  assert.equal(await page.locator(".filter").count(), 2, "both filters remembered");
+  assert.match(await available(), /^2 cards match/, "remembered filters still match two cards");
   await page.locator("details.show-panel summary").click();
-  assert.equal(await chip("Fun fact").isChecked(), false, "choice remembered");
+  assert.equal(await chip("Fun fact").isChecked(), false, "column choice remembered");
   await chip("Fun fact").check();
   assert.match(await page.locator("details.show-panel summary").innerText(), /4 of 5/, "can be changed again");
+  await filter(1).locator("button[title='Remove this filter']").click();
+  assert.equal(await page.locator(".filter").count(), 1, "a filter can be removed");
+  assert.match(await available(), /^3 cards match/, "removing a filter widens the cards again");
+
+  // ----- Exit: instant, no question, nothing saved -----
+  await btn("Start quiz").click();
+  await page.waitForSelector(".option");
+  await page.locator("#exitBtn").click();
+  await page.getByRole("heading", { name: "Your libraries" }).waitFor(); // home heading, not the quiz's own h1
+  assert.equal(await page.locator("h1").innerText(), "Your libraries", "Exit goes straight home");
+  assert.ok(await page.locator("#exitBtn").isHidden());
+  await page.locator("ul.cards > li").first().getByRole("button", { name: "History" }).click();
+  await page.waitForSelector("li.session");
+  assert.equal(await page.locator("li.session").count(), 1, "the exited quiz was not saved");
   await btn("Libraries").click();
 
   // ----- Theme button cycles Auto, Light, Dim, Dark and remembers the choice -----
@@ -119,6 +163,27 @@ try {
   await page.waitForSelector("h1");
   assert.equal(await page.locator("h1").innerText(), "Your libraries", "loads offline");
   assert.equal(await page.locator("ul.cards > li").count(), 2, "data present offline");
+
+  // ----- Empty cells are left off the card -----
+  // The "Notes" cell is empty for hello and the "Example" cell is empty for bye.
+  const gappy = "Word,Meaning,Example,Notes\nhello,greeting,Hello there,\nbye,farewell,,Informal\n";
+  await page.setInputFiles("input[type=file][accept*=csv]", { name: "gaps.csv", mimeType: "text/csv", buffer: Buffer.from(gappy) });
+  await page.waitForTimeout(500);
+  await page.locator("ul.cards > li").first().getByRole("button", { name: "Study" }).click(); // newest library is first
+  await page.fill("#count", "2");
+  await btn("Start quiz").click();
+  for (let n = 0; n < 2; n++) {
+    await page.waitForSelector(".option");
+    const q = await page.locator(".question").innerText();
+    await page.locator(".option", { hasText: { hello: "greeting", bye: "farewell" }[q] }).first().click();
+    await page.waitForSelector(".flashcard");
+    const labels = await page.locator(".flashcard th").allInnerTexts();
+    const values = await page.locator(".flashcard td").allInnerTexts();
+    assert.equal(labels.length, 3, `${q}: question, answer and one filled extra column only: ${labels}`);
+    assert.ok(values.every((v) => v.trim() !== ""), `${q}: no empty value on the card`);
+    assert.ok(q === "hello" ? labels.includes("Example") && !labels.includes("Notes") : labels.includes("Notes") && !labels.includes("Example"), `${q}: the empty column is skipped`);
+    await page.locator("#nextBtn").click();
+  }
 
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), [], "no console errors");
   console.log("E2E OK");

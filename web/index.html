@@ -14,13 +14,17 @@
   <title>Sheet2Quiz</title>
 </head>
 <body>
-  <!-- App bar: shown on every screen. Brand returns home; the theme button cycles themes (see js/app.js) -->
+  <!-- App bar: shown on every screen. Brand returns home; the theme button cycles themes; Exit appears during a quiz (see js/app.js) -->
   <header class="appbar">
     <button type="button" class="brand" id="brand" aria-label="Sheet2Quiz, go to the home screen">
       <img src="icons/icon.svg" alt="" width="28" height="28">
       <span>Sheet2Quiz</span>
     </button>
-    <button type="button" class="theme-btn" id="themeBtn"></button>
+    <div class="appbar-actions">
+      <!-- Shown only during a quiz (js/ui.js setExit). Leaves at once and saves nothing -->
+      <button type="button" class="exit-btn" id="exitBtn" hidden aria-label="Exit the quiz without saving"></button>
+      <button type="button" class="theme-btn" id="themeBtn"></button>
+    </div>
   </header>
 
   <!-- Every screen (view) is drawn into this element by js/ui.js mount() -->

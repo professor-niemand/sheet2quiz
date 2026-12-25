@@ -3,8 +3,12 @@
  *
  * Settings, in three groups:
  *   Question and answer  which column is shown as the question, which one you pick from
- *   Cards                optional category filter (any column) and the number of questions
+ *   Cards                optional filters (on one or several columns) and the number of questions
  *   After you answer     which columns appear on the card once you have answered
+ *
+ * Filters: each filter is a column plus the values of that column to keep. A card is used
+ * only if it passes EVERY filter ("match all"). Example: Continent = Europe or Asia, AND
+ * Language = Spanish. A column can be used by one filter only.
  *
  * Every choice is remembered per library (localStorage key "last:<library id>") and is
  * pre-filled next time, but can be changed before every quiz. It cannot change mid-quiz.
@@ -29,6 +33,36 @@ function selectField(id, label, options, value) {
     h("select", { id }, options.map(([v, t]) => h("option", { value: v, ...(String(v) === String(value) ? { selected: true } : {}) }, t))));
 }
 
+/**
+ * Build one filter object for column `col`.
+ *   values  the distinct values of that column, or null when there are too many to list
+ *   picked  the ticked values (a Set). Starts with `pickedValues` if given and still valid,
+ *           otherwise with every value ticked.
+ */
+function makeFilter(lib, col, pickedValues) {
+  const all = columnValues(lib, col);
+  if (all.length > MAX_FILTER_VALUES) return { col, values: null, picked: new Set() };
+  const keep = Array.isArray(pickedValues) ? pickedValues.filter((v) => all.includes(v)) : [];
+  return { col, values: all, picked: new Set(keep.length ? keep : all) };
+}
+
+/**
+ * Rebuild the saved filters. Also reads the single-filter format of earlier versions
+ * ({ filterCol }) so nobody loses their saved setup. Invalid or repeated columns are dropped.
+ */
+function restoreFilters(lib, last) {
+  const saved = Array.isArray(last.filters) ? last.filters : (Number.isInteger(last.filterCol) ? [{ col: last.filterCol }] : []);
+  const used = new Set();
+  const out = [];
+  for (const f of saved) {
+    if (Number.isInteger(f.col) && f.col >= 0 && f.col < lib.headers.length && !used.has(f.col)) {
+      used.add(f.col);
+      out.push(makeFilter(lib, f.col, f.values));
+    }
+  }
+  return out;
+}
+
 /** Render the setup screen for one library. */
 function setup(lib) {
   const nCols = lib.headers.length;
@@ -36,33 +70,70 @@ function setup(lib) {
   const last = loadLast(lib.id);
   const $ = (id) => document.getElementById(id);
 
-  // ----- Section "Cards": category filter and question count -----
-  const valuesBox = h("div", { class: "values" }); // tick boxes for the filter column's values
+  // ----- Section "Cards": filters and question count -----
+  const filters = restoreFilters(lib, last);                    // [{ col, values, picked }]
+  const filterList = h("div", { class: "filters" });            // one block per filter
+  const filterHint = h("p", { class: "hint" });
+  const addBtn = h("button", { type: "button", class: "quiet", onclick: () => addFilter() }, "Add filter");
   const countInput = h("input", { id: "count", type: "number", min: 1, max: lib.rows.length, value: Math.min(last.count || 10, lib.rows.length) });
-  const available = h("p", { class: "hint", "aria-live": "polite" }); // "N cards available"
+  const available = h("p", { class: "hint", "aria-live": "polite" }); // "N cards match these settings."
 
-  /** Ticked filter values, or null when no filter column is chosen. */
-  const filterValues = () => $("filterCol").value === "" ? null : [...valuesBox.querySelectorAll("input:checked")].map((i) => i.value);
-
-  /** Rebuild the tick boxes when the filter column changes. */
-  const renderValues = () => {
-    const col = $("filterCol").value;
-    if (col === "") return valuesBox.replaceChildren();
-    const vals = columnValues(lib, Number(col));
-    if (vals.length > MAX_FILTER_VALUES) {
-      return valuesBox.replaceChildren(h("p", { class: "muted" }, "This column has too many different values to filter on. Pick a column with fewer categories."));
-    }
-    valuesBox.replaceChildren(...vals.map((v) => h("label", { class: "chip" },
-      h("input", { type: "checkbox", value: v, checked: true, onchange: updateAvailable }), v)));
-  };
+  /** The filters that will actually be applied: [{ col, values }]. Filters on too-long columns are skipped. */
+  const activeFilters = () => filters.filter((f) => f.values).map((f) => ({ col: f.col, values: [...f.picked] }));
 
   /** Show how many cards match the current settings, and cap the question count at that number. */
   const updateAvailable = () => {
-    const fc = $("filterCol").value === "" ? null : Number($("filterCol").value);
-    const n = selectCards(lib, { qCol: Number($("qCol").value), aCol: Number($("aCol").value), count: Infinity, filterCol: fc, filterValues: filterValues() }).length;
-    available.textContent = n ? `${plural(n, "card")} match these settings.` : "No cards match. Rows need both a question and an answer.";
+    const n = selectCards(lib, { qCol: Number($("qCol").value), aCol: Number($("aCol").value), count: Infinity, filters: activeFilters() }).length;
+    available.textContent = n ? `${plural(n, "card")} match these settings.` : "No cards match. Rows need both a question and an answer, and every filter must match.";
     countInput.max = Math.max(1, n);
     if (Number(countInput.value) > n && n > 0) countInput.value = n;
+  };
+
+  /**
+   * Pick a sensible column for a new filter: an unused column that is not the question or
+   * answer column and has between 2 and 60 distinct values. Falls back to any unused column.
+   */
+  const suggestColumn = () => {
+    const used = new Set(filters.map((f) => f.col));
+    const q = Number($("qCol").value), a = Number($("aCol").value);
+    const free = lib.headers.map((_, c) => c).filter((c) => !used.has(c));
+    const good = free.filter((c) => c !== q && c !== a && columnValues(lib, c).length >= 2 && columnValues(lib, c).length <= MAX_FILTER_VALUES);
+    return (good[0] ?? free[0]);
+  };
+
+  const addFilter = () => {
+    const col = suggestColumn();
+    if (col === undefined) return;
+    filters.push(makeFilter(lib, col));
+    renderFilters();
+    updateAvailable();
+  };
+
+  /**
+   * Redraw the list of filters. Called when a filter is added, removed or changes column.
+   * Ticking a value does NOT redraw (it only updates the count), so keyboard focus stays put.
+   */
+  const renderFilters = () => {
+    const used = new Set(filters.map((f) => f.col));
+    filterList.replaceChildren(...filters.map((f, i) => {
+      // Column chooser. Columns used by another filter are disabled so each column appears once.
+      const colSelect = h("select", { class: "filter-col", "aria-label": `Filter ${i + 1}: column`,
+        onchange: (e) => { filters[i] = makeFilter(lib, Number(e.target.value)); renderFilters(); updateAvailable(); } },
+        lib.headers.map((t, c) => h("option", { value: c, ...(c === f.col ? { selected: true } : {}), ...(used.has(c) && c !== f.col ? { disabled: true } : {}) }, t)));
+      const removeBtn = h("button", { type: "button", class: "icon-only quiet", title: "Remove this filter", "aria-label": `Remove the filter on ${lib.headers[f.col]}`,
+        onclick: () => { filters.splice(i, 1); renderFilters(); updateAvailable(); } }, icon("trash", 18));
+      // Tick boxes for the column's values (or a message when there are too many).
+      const chips = f.values
+        ? h("div", { class: "values" }, f.values.map((v) => h("label", { class: "chip" },
+            h("input", { type: "checkbox", value: v, ...(f.picked.has(v) ? { checked: true } : {}),
+              onchange: (e) => { if (e.target.checked) f.picked.add(v); else f.picked.delete(v); updateAvailable(); } }), v)))
+        : h("p", { class: "muted" }, "This column has too many different values to filter on. Choose another column.");
+      return h("div", { class: "filter" }, h("div", { class: "filter-head" }, colSelect, removeBtn), chips);
+    }));
+    addBtn.disabled = filters.length >= nCols;
+    filterHint.textContent = filters.length > 1 ? "A card is used only if it matches every filter."
+      : filters.length === 1 ? "Only cards with the ticked values are used."
+      : "No filters: every card can be asked. Add a filter to practise one topic at a time.";
   };
 
   // ----- Section "After you answer": columns shown on the card -----
@@ -78,7 +149,7 @@ function setup(lib) {
     showSummary.textContent = `Show after answering (${n} of ${nCols} columns)`;
   };
 
-  // Rebuilt only when the question or answer column (or All/None) changes. Ticking a box
+  // Rebuilt only when the question or answer column (or the buttons) change. Ticking a box
   // only updates the summary, so keyboard focus stays on the box.
   const renderShow = () => {
     const forced = forcedCols();
@@ -89,7 +160,7 @@ function setup(lib) {
   };
 
   const showPanel = h("details", { class: "panel show-panel" }, showSummary,
-    h("p", { class: "hint" }, "Applies after right and wrong answers alike. The question and answer columns are always shown."),
+    h("p", { class: "hint" }, "Applies after right and wrong answers alike. Empty cells are left out. The question and answer columns are always shown."),
     h("div", { class: "row" },
       h("button", { type: "button", onclick: () => { lib.headers.forEach((_, i) => shown.add(i)); renderShow(); } }, "All columns"),
       h("button", { type: "button", onclick: () => { shown.clear(); renderShow(); } }, "Only question and answer")),
@@ -99,14 +170,17 @@ function setup(lib) {
   const start = () => {
     const qCol = Number($("qCol").value), aCol = Number($("aCol").value);
     if (qCol === aCol) return toast("Choose two different columns for the question and the answer.");
-    const filterCol = $("filterCol").value === "" ? null : Number($("filterCol").value);
-    const fv = filterValues();
-    if (filterCol != null && !fv.length) return toast("Tick at least one category, or choose no filter.");
+    for (const f of filters) {
+      const name = lib.headers[f.col];
+      if (!f.values) return toast(`The filter on "${name}" has too many values. Choose another column or remove it.`);
+      if (f.picked.size === 0) return toast(`Tick at least one value for "${name}", or remove that filter.`);
+    }
+    const active = activeFilters();
     const count = Math.max(1, Number(countInput.value) || 1);
-    const ids = selectCards(lib, { qCol, aCol, count, filterCol, filterValues: fv });
-    if (!ids.length) return toast("No cards match. Rows need both a question and an answer.");
-    localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count, filterCol: filterCol ?? "", show: [...shown] }));
-    go("quiz", lib, { qCol, aCol, filterCol, filterValues: fv, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids);
+    const ids = selectCards(lib, { qCol, aCol, count, filters: active });
+    if (!ids.length) return toast("No cards match. Rows need both a question and an answer, and every filter must match.");
+    localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count, filters: active, show: [...shown] }));
+    go("quiz", lib, { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids);
   };
 
   mount(
@@ -119,8 +193,9 @@ function setup(lib) {
       selectField("aCol", "Answer column (what you choose from)", colOpts, last.aCol ?? Math.min(1, nCols - 1))),
     h("section", { class: "panel" },
       h("h2", {}, "Cards"),
-      selectField("filterCol", "Only use cards from these categories (optional)", [["", "No filter, use all cards"], ...colOpts], last.filterCol ?? ""),
-      valuesBox,
+      filterList,
+      h("div", { class: "row" }, addBtn),
+      filterHint,
       h("label", { class: "field" }, "Number of questions", countInput),
       available),
     showPanel,
@@ -129,10 +204,9 @@ function setup(lib) {
   );
 
   // Wire up changes after the elements are in the page (they are looked up by id).
-  $("filterCol").addEventListener("change", () => { renderValues(); updateAvailable(); });
   for (const id of ["qCol", "aCol"]) $(id).addEventListener("change", () => { renderShow(); updateAvailable(); });
   countInput.addEventListener("change", updateAvailable);
-  renderValues();
+  renderFilters();
   renderShow();
   updateAvailable();
 }

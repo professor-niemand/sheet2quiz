@@ -57,6 +57,7 @@
 
 /* ---------- 2. Base ---------- */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* our own display rules would otherwise override the hidden attribute */
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 /* Type scale: 28 / 17 / 16 / 14. System fonts only: nothing is downloaded, so the app stays private and offline. */
 h1 { margin: 8px 0 4px; font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.01em; }
@@ -75,6 +76,12 @@ p { margin: 0 0 8px; }
   padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line-soft); }
 .brand { display: inline-flex; align-items: center; gap: 10px; padding: 4px 0; border: 0; background: none; color: var(--fg); font-weight: 700; font-size: 1.0625rem; }
 .theme-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; font-size: .875rem; }
+.appbar-actions { display: flex; align-items: center; gap: 8px; }
+/* Exit: always visible during a quiz because the app bar is sticky. Clearly marked, never hidden in a menu. */
+.exit-btn { min-height: 40px; padding: 6px 14px; border: 2px solid var(--bad); border-radius: 999px; background: var(--bad-bg); color: var(--bad-text); font-weight: 700; font-size: .875rem; }
+.exit-btn:hover:not(:disabled) { border-color: var(--bad); }
+/* On small screens, drop the brand name during a quiz so Exit and Theme always fit; the logo stays. */
+body.in-quiz .brand span { display: none; }
 .container { max-width: 680px; margin: 0 auto; padding: 16px 16px 48px; }
 
 /* ---------- 4. Buttons ----------
@@ -100,6 +107,11 @@ select, input[type=number] { display: block; width: 100%; margin-top: 4px; paddi
 .chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-weight: 400; }
 .chip:has(input:disabled) { opacity: .75; } /* question and answer columns are locked on */
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+/* Filters on the setup screen: one block per filter, separated by hairlines */
+.filter { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.filter:first-child { border-top: 0; padding-top: 0; }
+.filter-head { display: flex; align-items: center; gap: 8px; }
+.filter-head select { margin-top: 0; font-weight: 600; }
 details.show-panel summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 details.show-panel[open] summary { margin-bottom: 6px; }
 
@@ -139,7 +151,7 @@ ol.steps li { padding: 4px 0 4px 4px; }
 .actionbar .row { justify-content: center; margin-bottom: 0; }
 
 /* ---------- 8. Quiz ---------- */
-.quiz-head { display: flex; justify-content: space-between; align-items: center; }
+.quiz-head { margin: 4px 0 6px; }
 progress { display: block; width: 100%; height: 6px; margin-top: 2px; appearance: none; border: 0; border-radius: 3px; background: var(--track); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: var(--accent); }

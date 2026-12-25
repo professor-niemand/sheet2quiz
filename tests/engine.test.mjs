@@ -39,7 +39,7 @@ test("selectCards skips empty answers and respects count", () => {
 });
 
 test("selectCards filters by category values", () => {
-  const ids = selectCards(lib, { qCol: 0, aCol: 1, count: 10, filterCol: 2, filterValues: ["europe"] });
+  const ids = selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: ["europe"] }] });
   assert.deepEqual(ids.map((i) => lib.rows[i][0]).sort(), ["France", "Spain"]);
 });
 
@@ -86,4 +86,24 @@ test("columnsToShow: question and answer columns are always included, order kept
 
 test("columnsToShow: ignores stale or invalid indexes and duplicates", () => {
   assert.deepEqual(columnsToShow(3, [0, 0, 9, -1, 1.5, "2"], 0, 1), [0, 1]);
+});
+
+test("selectCards: several filters must ALL match", () => {
+  // Continent is Europe (France, Spain) AND column 4 is "x" (only France has it)
+  const ids = selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: ["Europe"] }, { col: 3, values: ["x"] }] });
+  assert.deepEqual(ids.map((i) => lib.rows[i][0]), ["France"]);
+});
+
+test("selectCards: a column accepts any of its ticked values, across filters", () => {
+  const ids = selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: ["Europe", "Asia"] }] });
+  assert.deepEqual(ids.map((i) => lib.rows[i][0]).sort(), ["France", "Japan", "Spain"]);
+});
+
+test("selectCards: no filters, or a filter without values, means no filtering", () => {
+  assert.equal(selectCards(lib, { qCol: 0, aCol: 1, count: 10 }).length, 4);
+  assert.equal(selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: [] }] }).length, 4);
+});
+
+test("selectCards: filters that exclude everything give an empty quiz", () => {
+  assert.deepEqual(selectCards(lib, { qCol: 0, aCol: 1, count: 10, filters: [{ col: 2, values: ["Africa"] }, { col: 3, values: ["x"] }] }), []);
 });

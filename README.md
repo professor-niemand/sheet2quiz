@@ -8,10 +8,11 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 
 - Import `.csv`, `.tsv` or `.xlsx` (first row = column names, any number of columns).
 - Per quiz, choose which column is the **question** and which is the **answer**.
-- Optional **category filter**: pick any column and tick the values to include.
+- Optional **filters on one or several columns**: pick a column, tick the values to include, and add more filters for other columns. A card is used only if it matches every filter (for example Continent is Europe or Asia, and Language is Spanish). The setup screen shows how many cards match.
 - Choose how many questions you want up front.
 - Multiple choice: wrong options are drawn from other answers in the same column.
-- After each answer you see the card with the columns you chose (all by default), after right and wrong answers alike. You pick the columns on the setup screen before each quiz; the choice is remembered per library and can be changed any time before you start. The question and answer columns are always shown. Right and wrong are marked with text as well as colour.
+- After each answer you see the card with the columns you chose (all by default), after right and wrong answers alike. Empty cells are left off the card. You pick the columns on the setup screen before each quiz; the choice is remembered per library and can be changed any time before you start. The question and answer columns are always shown. Right and wrong are marked with text as well as colour.
+- An **Exit** button in the top bar is always visible during a quiz. It leaves at once, with no question asked, and saves nothing.
 - End-of-quiz score, a "Retry missed" round, and **history per library by date** with a trend line.
 - **Themes:** Auto (follows your system), Light, Dim (a softer dark for reading in a dim room) and Dark. One button in the top bar cycles through them on any screen, and your choice is remembered.
 - No external fonts, scripts or network calls: the system font is used and everything is bundled.
@@ -43,7 +44,7 @@ There is no hard-coded cap on rows or columns. What is known:
 
 - The quiz engine was stress-tested on a development machine with up to 200,000 rows x 20 columns (about 70 MB of CSV) and 5,000 rows x 200 columns: importing, picking questions and building answer options each take well under a second to a few seconds.
 - Not tested: how a given phone, the browser tab or the XLSX reader copes with files that large. XLSX files are unpacked in memory and are the slowest to import; for big libraries use CSV.
-- The category filter lists the distinct values of a column, so it is only offered for columns with 60 or fewer distinct values.
+- A filter lists the distinct values of its column, so it only works on columns with 60 or fewer distinct values.
 - Storage is the browser's IndexedDB (the Android WebView's on Android). Quotas depend on the device and free disk space.
 - Practical advice: libraries of a few thousand rows are comfortable anywhere. Split very large libraries by topic.
 

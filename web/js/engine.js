@@ -86,19 +86,25 @@ export function columnValues(lib, col) {
 
 /**
  * Choose which cards (row indexes) a quiz will ask about, in random order.
- * opts: { qCol, aCol, count, filterCol?, filterValues? }
+ * opts: { qCol, aCol, count, filters? }
  *  - rows with an empty question or empty answer are skipped
- *  - when filterCol and filterValues are given, only rows whose filterCol value is
- *    in filterValues are used (this is the "limit to categories" setting)
+ *  - `filters` is a list of { col, values }. A card is used only if it passes EVERY filter
+ *    ("match all"): its value in column `col` must be one of `values` (case-insensitive).
+ *    Within one filter any listed value is accepted. A filter with no values is ignored.
+ *    Example: [{ col: 2, values: ["Europe", "Asia"] }, { col: 3, values: ["Spanish"] }]
+ *    means "continent is Europe or Asia, AND language is Spanish".
  *  - at most `count` cards are returned (fewer if the library has fewer)
  */
 export function selectCards(lib, opts, rng = Math.random) {
-  const { qCol, aCol, count, filterCol, filterValues } = opts;
-  const allowed = filterCol != null && filterValues?.length ? new Set(filterValues.map(key)) : null;
+  const { qCol, aCol, count, filters = [] } = opts;
+  // Pre-compute each filter's allowed set once instead of for every row.
+  const active = filters
+    .filter((f) => f.values?.length)
+    .map((f) => ({ col: f.col, allowed: new Set(f.values.map(key)) }));
   const pool = [];
   lib.rows.forEach((r, idx) => {
     if (norm(r[qCol]) === "" || norm(r[aCol]) === "") return;
-    if (allowed && !allowed.has(key(r[filterCol]))) return;
+    if (!active.every((f) => f.allowed.has(key(r[f.col])))) return;
     pool.push(idx);
   });
   return shuffle(pool, rng).slice(0, Math.max(0, count));

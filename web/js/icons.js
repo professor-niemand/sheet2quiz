@@ -20,6 +20,7 @@ const PATHS = {
   back: "M19 12H5M11 6l-6 6 6 6",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
   theme: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18",
+  exit: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
 };
 
 /** Return an <svg> element for the named icon. `size` is in pixels. */

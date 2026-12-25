@@ -6,14 +6,15 @@
  * columns chosen on the setup screen. The settings cannot change during a quiz.
  *
  * When the last card is answered the result is saved as a session (see db.js) and
- * the "results" screen opens.
+ * the "results" screen opens. The Exit button in the app bar leaves immediately and
+ * saves nothing.
  *
  * Receives: lib, opts, ids
- *   opts = { qCol, aCol, filterCol, filterValues, showCols }   (from the setup screen)
+ *   opts = { qCol, aCol, filters, showCols }   (from the setup screen)
  *   ids  = row indexes of the cards to ask, already shuffled
- * Opens: "results" at the end, "home" if the user quits. Registered as "quiz".
+ * Opens: "results" at the end, "home" if the user exits. Registered as "quiz".
  */
-import { h, mount } from "../ui.js";
+import { h, mount, setExit } from "../ui.js";
 import { go, register } from "../router.js";
 import * as db from "../db.js";
 import { buildQuestion, isCorrect, summarise } from "../engine.js";
@@ -62,9 +63,7 @@ function quiz(lib, opts, ids) {
     };
 
     mount(
-      h("div", { class: "quiz-head" },
-        h("span", { class: "muted" }, `Question ${i + 1} of ${ids.length}`),
-        h("button", { type: "button", class: "quiet small", onclick: () => { if (confirm("Quit this quiz? Your answers so far will not be saved.")) go("home"); } }, "Quit")),
+      h("p", { class: "muted quiz-head" }, `Question ${i + 1} of ${ids.length}`),
       h("progress", { max: ids.length, value: i, "aria-label": "Quiz progress" }),
       h("span", { class: "qlabel" }, lib.headers[opts.qCol]),
       h("h1", { class: "question" }, q.question),
@@ -80,13 +79,16 @@ function quiz(lib, opts, ids) {
     const session = {
       id: db.uid(), libraryId: lib.id, date: Date.now(),
       qCol: opts.qCol, aCol: opts.aCol, qName: lib.headers[opts.qCol], aName: lib.headers[opts.aCol],
-      filter: opts.filterCol == null ? null : { col: lib.headers[opts.filterCol], values: opts.filterValues },
+      // The filters used, with column names (not indexes) so history stays readable.
+      filters: (opts.filters ?? []).map((f) => ({ col: lib.headers[f.col], values: f.values })),
       ...s, // total, correct, percent, missed
     };
     await db.saveSession(session);
     go("results", lib, session, opts);
   };
 
+  // Exit button in the app bar: leaves at once, with no question asked and nothing saved.
+  setExit(() => go("home"));
   next();
 }
 
