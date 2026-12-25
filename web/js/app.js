@@ -10,14 +10,16 @@
  *   icons.js    inline SVG icons
  *   router.js   opens screens by name
  *   theme.js    colour theme (plain script in <head>)
+ *   update.js   offline cache and "New version ready"
  *   views/      one file per screen: home, setup, quiz, results, history
  *
  * This file only wires things together: it loads the views (each registers itself with
- * the router), connects the app bar, opens the home screen and registers the offline cache.
+ * the router), connects the app bar, opens the home screen and turns on offline use.
  */
 import { h } from "./ui.js";
 import { icon } from "./icons.js";
 import { go } from "./router.js";
+import { startOffline } from "./update.js";
 
 // Importing a view file registers its screen with the router (see the end of each file).
 import "./views/home.js";
@@ -50,4 +52,4 @@ showTheme();
 go("home");
 
 // Offline support: the service worker caches the app so it opens without a connection.
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => { /* offline mode unavailable, app still works online */ });
+startOffline();

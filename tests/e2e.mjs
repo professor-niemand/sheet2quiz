@@ -7,16 +7,23 @@
 // left off the card, guessed columns, the remembered question count, blank cells in filters, fair
 // options, repeated cards, one saved result per quiz, bad and good backups, failed saves, deleting a library,
 // import warnings, Windows-1252 files and line breaks inside cells, and retries that are saved with
-// their answers but left out of the averages.
+// their answers but left out of the averages, the security rule (including a large XLSX file), the old
+// theme setting, and "New version ready".
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32, deflateRawSync } from "node:zlib";
 import assert from "node:assert/strict";
 
 const { chromium } = createRequire(import.meta.url)("playwright"); // global install, or: npm i -D playwright
 
 const PORT = 8123;
-// Serve ./web the way a static host would.
-const server = spawn("python3", ["-m", "http.server", String(PORT), "-d", "web"], { stdio: "ignore" });
+// Serve a copy of ./web the way a static host would. A copy, so the test can publish a "new version".
+const site = mkdtempSync(join(tmpdir(), "sheet2quiz-"));
+cpSync("web", site, { recursive: true });
+const server = spawn("python3", ["-m", "http.server", String(PORT), "-d", site], { stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 800));
 
 const browser = await chromium.launch();
@@ -41,6 +48,41 @@ async function keepOnly(n, wanted) {
     const text = (await chips.nth(i).innerText()).trim();
     if (!wanted.includes(text)) await chips.nth(i).locator("input").uncheck();
   }
+}
+
+/** A minimal zip file, which is what an XLSX is. `files` is { path: text }. */
+function zip(files) {
+  const parts = [], index = [];
+  let offset = 0;
+  for (const [path, text] of Object.entries(files)) {
+    const name = Buffer.from(path), data = Buffer.from(text), packed = deflateRawSync(data);
+    const shared = Buffer.alloc(26); // fields that both headers repeat
+    shared.writeUInt16LE(20, 0); shared.writeUInt16LE(8, 4); // zip version 2.0, "deflate"
+    shared.writeUInt32LE(crc32(data), 10); shared.writeUInt32LE(packed.length, 14); shared.writeUInt32LE(data.length, 18);
+    shared.writeUInt16LE(name.length, 22);
+    const local = Buffer.concat([Buffer.from("PK\x03\x04"), shared, name, packed]);
+    const entry = Buffer.alloc(46);
+    entry.write("PK\x01\x02"); entry.writeUInt16LE(20, 4); shared.copy(entry, 6); entry.writeUInt32LE(offset, 42);
+    parts.push(local); index.push(entry, name); offset += local.length;
+  }
+  const directory = Buffer.concat(index), end = Buffer.alloc(22), count = index.length / 2;
+  end.write("PK\x05\x06"); end.writeUInt16LE(count, 8); end.writeUInt16LE(count, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, directory, end]);
+}
+
+/** An XLSX whose sheet is over 512 KB unpacked, so the reader hands it to a worker. */
+function largeXlsx() {
+  const ns = "http://schemas.openxmlformats.org";
+  const cell = (ref, text) => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+  const rows = Array.from({ length: 6000 }, (_, i) => `<row r="${i + 1}">${cell("A" + (i + 1), "question " + i)}${cell("B" + (i + 1), "answer " + i)}</row>`);
+  return zip({
+    "[Content_Types].xml": `<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}/spreadsheetml/2006/main"><sheetData>${rows.join("")}</sheetData></worksheet>`,
+  });
 }
 
 try {
@@ -370,9 +412,41 @@ try {
   await goHome();
   assert.match(await page.locator("ul.cards > li", { hasText: "numbers" }).innerText(), /Last quiz 50%/, "home shows the quiz, not the retry");
 
+  // ----- Security rule: a large XLSX still imports (the reader needs a worker for it) -----
+  await page.setInputFiles("input[type=file][accept*=csv]", { name: "large.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: largeXlsx() });
+  await page.locator("ul.cards > li", { hasText: "large" }).waitFor();
+
+  // ----- The theme saved by an earlier version is copied to our own name -----
+  await page.evaluate(() => { localStorage.removeItem("sheet2quiz-theme"); localStorage.setItem("theme", "dark"); });
+  await page.reload();
+  await page.waitForSelector("ul.cards > li");
+  assert.equal(await theme(), "dark", "old theme choice kept");
+  assert.equal(await page.evaluate(() => localStorage.getItem("sheet2quiz-theme")), "dark");
+
+  // ----- A new version: offered, hidden during a quiz, and other apps' caches are left alone -----
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; await caches.open("field-guide-v1"); });
+  const bar = page.locator(".update-bar");
+  assert.equal(await bar.count(), 0, "no update offered yet");
+  await page.locator("ul.cards > li", { hasText: "numbers" }).getByRole("button", { name: "Study" }).click();
+  await btn("Start quiz").click();
+  await page.waitForSelector(".option");
+  const worker = readFileSync(join(site, "sw.js"), "utf8");
+  writeFileSync(join(site, "sw.js"), worker.replace(/const VERSION = "[^"]+"/, 'const VERSION = "v-next"'));
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+  await bar.waitFor({ state: "attached" });
+  assert.ok(await bar.isHidden(), "not offered during a quiz");
+  await page.locator("#exitBtn").click();
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /New version ready/);
+  await Promise.all([page.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
+  await page.waitForSelector("ul.cards > li");
+  assert.deepEqual((await page.evaluate(() => caches.keys())).sort(), ["field-guide-v1", "sheet2quiz-v-next"]);
+  assert.equal(await bar.count(), 0);
+
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), [], "no console errors");
   console.log("E2E OK");
 } finally {
   await browser.close();
   server.kill();
+  rmSync(site, { recursive: true, force: true });
 }

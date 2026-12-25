@@ -77,6 +77,9 @@ p { margin: 0 0 8px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; padding: 4px 0; border: 0; background: none; color: var(--fg); font-weight: 700; font-size: 1.0625rem; }
 .theme-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; font-size: .875rem; }
 .appbar-actions { display: flex; align-items: center; gap: 8px; }
+/* "New version ready" (js/update.js). Never shown during a quiz. */
+.update-bar { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+body.in-quiz .update-bar { display: none; }
 /* Exit: always visible during a quiz because the app bar is sticky. Clearly marked, never hidden in a menu. */
 .exit-btn { min-height: 40px; padding: 6px 14px; border: 2px solid var(--bad); border-radius: 999px; background: var(--bad-bg); color: var(--bad-text); font-weight: 700; font-size: .875rem; }
 .exit-btn:hover:not(:disabled) { border-color: var(--bad); }

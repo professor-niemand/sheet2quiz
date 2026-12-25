@@ -16,10 +16,19 @@
   // Browser toolbar colour for each theme (matches --bg in style.css)
   var BAR = { light: "#F7F7F5", dim: "#1E2430", dark: "#0F1115" };
 
+  // Our own name: apps on the same web address share localStorage, and "theme" is a common key.
+  var KEY = "sheet2quiz-theme";
+
+  // Copy the choice saved by earlier versions. The old key stays: it may not be ours alone.
+  try {
+    var old = localStorage.getItem("theme");
+    if (localStorage.getItem(KEY) === null && ORDER.indexOf(old) >= 0) localStorage.setItem(KEY, old);
+  } catch (e) { /* storage unavailable, start with "auto" */ }
+
   /** Saved choice, or "auto". localStorage can throw (private mode), so it is wrapped. */
   function get() {
     try {
-      var t = localStorage.getItem("theme");
+      var t = localStorage.getItem(KEY);
       return ORDER.indexOf(t) >= 0 ? t : "auto";
     } catch (e) { return "auto"; }
   }
@@ -41,7 +50,7 @@
     label: function (t) { return LABEL[t || get()]; },
     /** Save and apply a theme. */
     set: function (t) {
-      try { localStorage.setItem("theme", t); } catch (e) { /* not saved, still applied */ }
+      try { localStorage.setItem(KEY, t); } catch (e) { /* not saved, still applied */ }
       apply(t);
     },
     /** Switch to the next theme in the order Auto, Light, Dim, Dark. Returns the new name. */

@@ -21,6 +21,7 @@ There is no build step. What is in `web/` is what ships.
 | Averages, and which cards are known or to review | `web/js/stats.js` (pure functions, has tests) |
 | Reading CSV / XLSX files | `web/js/parse.js` (has tests) |
 | Saving, loading, backup, storage protection | `web/js/db.js` |
+| Offline cache and the "New version ready" bar | `web/sw.js` (has tests), `web/js/update.js` |
 | Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
@@ -52,7 +53,7 @@ Update `FILES` in `web/sw.js` and bump `VERSION` there. If you do not, offline u
 
 ## Tests
 
-- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, and changes to `parse.js` one in `tests/parse.test.mjs`.
+- Logic changes in `engine.js` need a unit test in `tests/engine.test.mjs`, changes to `stats.js` one in `tests/stats.test.mjs`, changes to `parse.js` one in `tests/parse.test.mjs`, and changes to `sw.js` or `theme.js` one in `tests/sw.test.mjs`.
 - Behaviour changes in a screen need a step in `tests/e2e.mjs`.
 - Run both before opening a pull request. If you could not run the browser test, say so in the pull request.
 
