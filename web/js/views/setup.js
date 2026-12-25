@@ -179,7 +179,9 @@ function setup(lib) {
     const count = Math.max(1, Number(countInput.value) || 1);
     const ids = selectCards(lib, { qCol, aCol, count, filters: active });
     if (!ids.length) return toast("No cards match. Rows need both a question and an answer, and every filter must match.");
-    localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count, filters: active, show: [...shown] }));
+    try {
+      localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol, aCol, count, filters: active, show: [...shown] }));
+    } catch { toast("These choices could not be saved for next time."); } // the quiz itself still works
     go("quiz", lib, { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) }, ids);
   };
 

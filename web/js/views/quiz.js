@@ -6,8 +6,8 @@
  * columns chosen on the setup screen. The settings cannot change during a quiz.
  *
  * When the last card is answered the result is saved as a session (see db.js) and
- * the "results" screen opens. The Exit button in the app bar leaves immediately and
- * saves nothing.
+ * the "results" screen opens. If saving fails, the results still open, with a warning.
+ * The Exit button in the app bar leaves immediately and saves nothing.
  *
  * Receives: lib, opts, ids
  *   opts = { qCol, aCol, filters, showCols }   (from the setup screen)
@@ -73,7 +73,7 @@ function quiz(lib, opts, ids) {
     );
   };
 
-  /** Save the finished quiz as a session and open the results. */
+  /** Save the finished quiz as a session and open the results, also when saving fails. */
   const finish = async () => {
     const s = summarise(answers);
     const session = {
@@ -83,8 +83,9 @@ function quiz(lib, opts, ids) {
       filters: (opts.filters ?? []).map((f) => ({ col: lib.headers[f.col], values: f.values })),
       ...s, // total, correct, percent, missed
     };
-    await db.saveSession(session);
-    go("results", lib, session, opts);
+    let warning = null;
+    try { await db.saveSession(session); } catch (err) { warning = `This result is not in your history. ${err.message}`; }
+    go("results", lib, session, opts, warning);
   };
 
   // Exit button in the app bar: leaves at once, with no question asked and nothing saved.

@@ -66,7 +66,8 @@ async function history(lib) {
               h("span", { class: "pill" }, `${x.percent}%`)),
             h("p", { class: "muted" }, fmtDate(x.date)),
             h("p", { class: "muted" }, `Question: ${x.qName}. Answer: ${x.aName}.${filterText(x)}`),
-            h("div", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${x.percent}%` })))))
+            // A <progress>, not a styled element: stored data must never end up in a style attribute.
+            h("progress", { class: "bar", max: 100, value: x.percent, "aria-hidden": "true" }))))
         ]
   );
 }

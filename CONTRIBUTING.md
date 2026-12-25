@@ -20,6 +20,7 @@ There is no build step. What is in `web/` is what ships.
 | How questions, options or scores are made | `web/js/engine.js` (pure functions, has tests) |
 | Reading CSV / XLSX files | `web/js/parse.js` |
 | Saving, loading, backup, storage protection | `web/js/db.js` |
+| Which fields a backup may contain | `web/js/backup.js` (pure functions, has tests) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
 | Shared DOM helpers, icons, screen switching | `web/js/ui.js`, `icons.js`, `router.js` |

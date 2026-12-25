@@ -9,11 +9,25 @@
  * The database keeps its original internal name "flashcards" (from an early build) so
  * libraries saved by older versions still load. Do not rename it.
  *
+ * When saving or loading fails, the functions here reject with an Error whose message is
+ * plain enough to show to the user. Callers must catch it.
+ *
+ * Depends on: backup.js (checks a backup file before it is saved).
  * Exports: uid, saveLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
  *          listSessions, allSessions, exportAll, importAll, protectStorage, storageStatus
  */
+import { parseBackup } from "./backup.js";
+
 const DB_NAME = "flashcards";
 const VERSION = 1; // bump only together with a migration in onupgradeneeded below
+
+/** Turn a browser storage error into an Error with a plain message. The original is kept as `cause`. */
+function plainError(cause, mode) {
+  const message = cause?.name === "QuotaExceededError" ? "Could not save: there is not enough free space on this device."
+    : mode === "readonly" ? "Could not read the data saved on this device."
+    : "Could not save: the browser did not store the change.";
+  return new Error(message, { cause });
+}
 
 /** Open the database, creating the two stores the first time. */
 function open() {
@@ -31,16 +45,27 @@ function open() {
 }
 
 /**
- * Run `fn(store)` inside one transaction and resolve with the request's result.
- * `fn` must return the IDBRequest it made (for example store.put(...)).
+ * Run `fn(...stores)` inside one transaction: either everything it does is saved, or nothing.
+ * `names` is one store name or a list of them. If `fn` returns an IDBRequest (for example
+ * store.put(...)), its result is what this resolves with.
  */
-async function tx(store, mode, fn) {
-  const db = await open();
+async function tx(names, mode, fn) {
+  let db;
+  try { db = await open(); } catch (err) { throw plainError(err, mode); }
   return new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
-    const out = fn(t.objectStore(store));
-    t.oncomplete = () => resolve(out.result);
-    t.onerror = () => reject(t.error);
+    const t = db.transaction(names, mode);
+    let out;
+    t.oncomplete = () => resolve(out?.result);
+    // A failed request arrives as "error", before t.error is set. A full disk can show up only
+    // when the transaction is committed, and that arrives as "abort" alone. Both are needed.
+    t.onerror = (e) => reject(plainError(e.target.error, mode));
+    t.onabort = () => reject(plainError(t.error, mode));
+    try {
+      out = fn(...[names].flat().map((name) => t.objectStore(name)));
+    } catch (err) {
+      reject(plainError(err, mode));
+      t.abort(); // without this, whatever fn saved before it threw would be kept
+    }
   });
 }
 
@@ -52,11 +77,15 @@ export const saveLibrary = (lib) => tx("libraries", "readwrite", (s) => s.put(li
 export const listLibraries = () => tx("libraries", "readonly", (s) => s.getAll());
 export const getLibrary = (id) => tx("libraries", "readonly", (s) => s.get(id));
 
-/** Delete a library together with all of its quiz history. */
+/** Delete a library together with all of its quiz history and its remembered setup choices. */
 export async function deleteLibrary(id) {
-  await tx("libraries", "readwrite", (s) => s.delete(id));
-  const sessions = await listSessions(id);
-  for (const x of sessions) await tx("sessions", "readwrite", (s) => s.delete(x.id));
+  await tx(["libraries", "sessions"], "readwrite", (libraries, sessions) => {
+    libraries.delete(id);
+    const keys = sessions.index("libraryId").getAllKeys(id);
+    keys.onsuccess = () => { for (const k of keys.result) sessions.delete(k); };
+  });
+  // The setup screen keeps its choices here. Only after the delete worked, so a failure loses nothing.
+  try { localStorage.removeItem("last:" + id); } catch { /* localStorage is blocked, so nothing was stored */ }
 }
 
 // ---------- Quiz history ----------
@@ -72,14 +101,16 @@ export async function exportAll() {
 }
 
 /**
- * Load a backup made by exportAll(). Records with the same id are overwritten,
- * everything else is kept, so restoring never deletes existing libraries.
+ * Load a backup made by exportAll(). The whole file is checked first (see backup.js), then
+ * saved in one transaction, so a bad file or a failed save changes nothing. Records with the
+ * same id are overwritten, everything else is kept: restoring never deletes existing libraries.
  */
 export async function importAll(json) {
-  const data = JSON.parse(json);
-  if (data.version !== 1 || !Array.isArray(data.libraries)) throw new Error("This is not a Sheet2Quiz backup file.");
-  for (const l of data.libraries) await saveLibrary(l);
-  for (const s of data.sessions || []) await saveSession(s);
+  const data = parseBackup(json);
+  await tx(["libraries", "sessions"], "readwrite", (libraries, sessions) => {
+    for (const l of data.libraries) libraries.put(l);
+    for (const s of data.sessions) sessions.put(s);
+  });
 }
 
 // ---------- Protection against automatic cleanup ----------

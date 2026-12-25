@@ -199,8 +199,8 @@ ul.plain li:first-child { border-top: 0; }
 .trend { display: block; width: 100%; height: 72px; margin: 0 0 16px; }
 .trend polyline { stroke: var(--accent); }
 .trend circle { fill: var(--accent); }
-.bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.bar span { display: block; height: 100%; background: var(--accent); }
+.bar { margin-top: 8px; } /* a <progress>; its looks are in section 8 */
+.save-warning { border-color: var(--bad); background: var(--bad-bg); }
 
 /* ---------- 11. Misc ---------- */
 .toast { position: fixed; left: 50%; bottom: 96px; /* clears the sticky action bars */ z-index: 10; max-width: 90vw; padding: 10px 16px; transform: translateX(-50%); border-radius: var(--r-control); background: var(--toast-bg); color: var(--toast-fg); }

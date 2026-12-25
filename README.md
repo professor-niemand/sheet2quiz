@@ -94,6 +94,7 @@ web/js/app.js        entry point, wires the app bar and starts the home screen
 web/js/engine.js     pure quiz logic: selection, answer options, scoring (unit-tested)
 web/js/parse.js      CSV/XLSX import
 web/js/db.js         IndexedDB storage, backup/restore, storage protection
+web/js/backup.js     checks a backup file before anything is saved (unit-tested)
 web/js/ui.js         DOM helpers, toast, file download
 web/js/icons.js      inline SVG icons
 web/js/router.js     opens screens by name

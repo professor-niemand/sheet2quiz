@@ -5,6 +5,7 @@
  *   engine.js   quiz logic, pure functions (tested in Node)
  *   parse.js    reads CSV / XLSX files
  *   db.js       saving and loading (IndexedDB), backup, storage protection
+ *   backup.js   checks a backup file before it is saved (tested in Node)
  *   ui.js       DOM helpers, toast, file download
  *   icons.js    inline SVG icons
  *   router.js   opens screens by name

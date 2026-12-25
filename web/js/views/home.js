@@ -45,6 +45,21 @@ function latestScores(sessions) {
   return new Map([...latest].map(([id, s]) => [id, s.percent]));
 }
 
+/** Save everything to one backup file. */
+async function backUp() {
+  try {
+    await download(`sheet2quiz-backup-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), "application/json");
+    toast("Backup ready");
+  } catch (err) { toast(err.message); }
+}
+
+/** Ask for confirmation, then delete a library with its history and redraw the screen. */
+async function removeLibrary(lib) {
+  if (!confirm(`Delete "${lib.name}" and its history? This cannot be undone. Back up first if you are unsure.`)) return;
+  try { await db.deleteLibrary(lib.id); } catch { return toast(`"${lib.name}" could not be deleted. Nothing was changed.`); }
+  home();
+}
+
 /** Render the home screen. */
 async function home() {
   const [libs, sessions, storage] = await Promise.all([db.listLibraries(), db.allSessions(), db.storageStatus()]);
@@ -55,6 +70,7 @@ async function home() {
   const importInput = h("input", { type: "file", accept: ".csv,.tsv,.txt,.xlsx", hidden: true, onchange: async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    e.target.value = ""; // so choosing the same file again after an error works
     try {
       const { headers, rows } = await parseFile(f);
       const lib = { id: db.uid(), name: f.name.replace(/\.[^.]+$/, ""), headers, rows, createdAt: Date.now() };
@@ -68,6 +84,7 @@ async function home() {
   const restoreInput = h("input", { type: "file", accept: ".json", hidden: true, onchange: async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    e.target.value = ""; // so choosing the same file again after an error works
     try { await db.importAll(await f.text()); toast("Backup restored"); home(); } catch (err) { toast(err.message); }
   } });
 
@@ -100,9 +117,7 @@ async function home() {
           h("button", { type: "button", class: "primary", onclick: () => go("setup", l) }, icon("play", 18), "Study"),
           h("button", { type: "button", onclick: () => go("history", l) }, icon("chart", 18), "History"),
           h("button", { type: "button", class: "icon-only danger", title: "Delete this library and its history", "aria-label": `Delete ${l.name}`,
-            onclick: async () => {
-              if (confirm(`Delete "${l.name}" and its history? This cannot be undone. Back up first if you are unsure.`)) { await db.deleteLibrary(l.id); home(); }
-            } }, icon("trash", 18)))
+            onclick: () => removeLibrary(l) }, icon("trash", 18)))
       )));
 
   mount(
@@ -111,8 +126,7 @@ async function home() {
     h("section", { "aria-label": "Files" },
       h("div", { class: "actions" },
         actionRow("upload", "Import library", "Add a CSV or XLSX spreadsheet as a new library.", () => importInput.click(), true),
-        actionRow("download", "Back up", "Save all libraries and your history to one file.",
-          async () => { await download(`sheet2quiz-backup-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), "application/json"); toast("Backup ready"); }),
+        actionRow("download", "Back up", "Save all libraries and your history to one file.", backUp),
         actionRow("restore", "Restore", "Load a backup file to bring libraries and history back.", () => restoreInput.click())),
       storageLine),
     importInput, restoreInput,

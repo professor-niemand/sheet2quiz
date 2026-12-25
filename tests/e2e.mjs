@@ -3,8 +3,8 @@
 //
 // Covers: import (CSV and XLSX), home actions and hints, several filters that must all match,
 // choosing which columns show after an answer (and remembering all of it), the quiz, the Exit
-// button, results, history, the theme button, loading again while offline, and empty cells
-// being left off the card.
+// button, results, history, the theme button, loading again while offline, empty cells being
+// left off the card, bad and good backups, failed saves, and deleting a library.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -185,6 +185,65 @@ try {
     assert.ok(q === "hello" ? labels.includes("Example") && !labels.includes("Notes") : labels.includes("Notes") && !labels.includes("Example"), `${q}: the empty column is skipped`);
     await page.locator("#nextBtn").click();
   }
+
+  // ----- Restore: a bad file changes nothing, also when only its second library is bad -----
+  const libCount = () => page.locator("ul.cards > li").count();
+  const goHome = async () => { await page.locator("#brand").click(); await page.getByRole("heading", { name: "Your libraries" }).waitFor(); };
+  const restore = (text) => page.setInputFiles("input[type=file][accept='.json']", { name: "backup.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  const oldLib = { id: "old-lib", name: "Old backup", headers: ["Country", "Capital"], rows: [["France", "Paris"], ["Spain", "Madrid"]], createdAt: 1 };
+  // An older session: a single `filter` instead of a `filters` list.
+  const oldSession = { id: "old-session", libraryId: "old-lib", date: 1, qCol: 0, aCol: 1, qName: "Country", aName: "Capital", filter: { col: "Country", values: ["Spain"] }, total: 2, correct: 1, percent: 50, missed: [1] };
+  await goHome();
+  await restore("not json");
+  await page.getByText("This is not a Sheet2Quiz backup file. Nothing was changed.").waitFor();
+  await restore(JSON.stringify({ version: 1, libraries: [oldLib, { ...oldLib, id: "bad", rows: undefined }], sessions: [] }));
+  await page.getByText(/Library 2 has a missing or wrong list of rows/).waitFor();
+  await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [{ ...oldSession, percent: "1%;background:url(http://evil.example/x.png)" }] }));
+  await page.getByText(/Quiz result 1 has a missing or wrong percent/).waitFor();
+  await page.reload();
+  await page.waitForSelector("ul.cards > li");
+  assert.equal(await libCount(), 3, "bad backups changed nothing");
+
+  // ----- Restore: a good, older file. Its score bar must not use a style attribute -----
+  await restore(JSON.stringify({ version: 1, libraries: [oldLib], sessions: [oldSession] }));
+  await page.getByText("Backup restored").waitFor();
+  const oldRow = page.locator("ul.cards > li", { hasText: "Old backup" });
+  await oldRow.getByRole("button", { name: "History" }).click();
+  await page.waitForSelector("li.session");
+  assert.match(await page.locator("li.session").innerText(), /Country \(Spain\)/, "the older single filter is shown");
+  assert.equal(await page.locator("progress.bar").evaluate((el) => el.value), 50, "score bar shows 50%");
+  assert.equal(await page.locator("#app [style]").count(), 0, "no style attributes built from stored data");
+
+  // ----- Failed saves: a message, nothing half saved, and the results still show -----
+  /** Make every save fail (as a full disk would), or work again. */
+  const breakSaving = (broken) => page.evaluate((b) => {
+    const proto = IDBObjectStore.prototype;
+    window.realPut ??= proto.put;
+    proto.put = b ? function (...args) { const r = window.realPut.apply(this, args); this.transaction.abort(); return r; } : window.realPut;
+  }, broken);
+  await goHome();
+  await breakSaving(true);
+  await page.setInputFiles("input[type=file][accept*=csv]", "samples/world-capitals.csv");
+  await page.getByText(/^Could not save/).waitFor();
+  assert.equal(await libCount(), 4, "a failed import adds nothing");
+  await oldRow.getByRole("button", { name: "Study" }).click();
+  await page.fill("#count", "1");
+  await btn("Start quiz").click();
+  await page.locator(".option").first().click();
+  await page.locator("#nextBtn").click();
+  await page.waitForSelector(".score");
+  assert.match(await page.locator(".save-warning").innerText(), /Not saved.*not in your history/, "results show with a warning");
+  await breakSaving(false);
+
+  // ----- Deleting a library also removes its history and its remembered settings -----
+  const remembered = () => page.evaluate(() => localStorage.getItem("last:old-lib"));
+  assert.ok(await remembered(), "settings were remembered");
+  await goHome();
+  page.once("dialog", (d) => d.accept());
+  await oldRow.getByRole("button", { name: /^Delete/ }).click();
+  await oldRow.waitFor({ state: "detached" });
+  assert.equal(await libCount(), 3, "only that library is deleted");
+  assert.equal(await remembered(), null, "its settings are gone");
 
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), [], "no console errors");
   console.log("E2E OK");

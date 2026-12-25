@@ -4,7 +4,8 @@
  * Shows the score as a ring, a small strip with correct / missed / last time, and the
  * cards that were answered wrongly so they can be read again straight away.
  *
- * Receives: lib, session (the saved result), opts (the settings the quiz used)
+ * Receives: lib, session (the result), opts (the settings the quiz used),
+ *           warning (text to show when the result could not be saved, otherwise null)
  * Opens: "setup" (another round), "quiz" (retry only the missed cards), "history", "home".
  * Registered as "results".
  */
@@ -25,19 +26,25 @@ function ring(percent) {
 /** One cell of the stats strip: small label, big number. */
 const stat = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
 
-async function results(lib, s, opts) {
-  // Previous quiz on this library, for the "Last time" figure.
-  const past = (await db.listSessions(lib.id)).filter((x) => x.id !== s.id).sort((a, b) => b.date - a.date);
-  const prev = past[0];
+/** Render the results screen. */
+async function results(lib, s, opts, warning = null) {
+  // Previous quiz on this library, for the "Last time" figure. The score must show even when
+  // storage has stopped working, so a failed read only leaves this figure unknown.
+  let lastTime = "Unknown";
+  try {
+    const past = (await db.listSessions(lib.id)).filter((x) => x.id !== s.id).sort((a, b) => b.date - a.date);
+    lastTime = past.length ? `${past[0].percent}%` : "First quiz";
+  } catch { /* keep "Unknown" */ }
 
   mount(
     h("h1", {}, "Results"),
+    warning ? h("p", { class: "panel save-warning", role: "alert" }, h("strong", {}, "Not saved. "), warning) : null,
     h("div", { class: "ring" }, ring(s.percent),
       h("div", { class: "ring-label" }, h("span", { class: "score" }, `${s.correct} / ${s.total}`), h("span", { class: "muted" }, `${s.percent}%`))),
     h("dl", { class: "stats" },
       stat("Correct", s.correct),
       stat("Missed", s.missed.length),
-      stat("Last time", prev ? `${prev.percent}%` : "First quiz")),
+      stat("Last time", lastTime)),
     s.missed.length
       ? h("section", {}, h("h2", { class: "section-title" }, `To review (${plural(s.missed.length, "card")})`),
           h("ul", { class: "plain" }, s.missed.map((idx) => h("li", {},
