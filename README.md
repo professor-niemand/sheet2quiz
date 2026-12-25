@@ -24,7 +24,7 @@ The bar at the bottom has three places. It is hidden during a quiz and on the se
 
 | Place | What is there |
 |---|---|
-| **Libraries** | Your libraries, and **Import** to add a CSV or XLSX spreadsheet. Tap a library to set up a quiz; its menu (three dots) opens past quizzes or deletes it. Without any library, **Try a sample** adds an example. |
+| **Libraries** | Your libraries, and **Import** to add one or several CSV or XLSX spreadsheets (or drop them on the screen), with a check before saving. A file with the same name can update its library and keep the history. Tap a library to set up a quiz; its menu (three dots) renames it, opens past quizzes or deletes it. Without any library, **Try a sample** adds an example. |
 | **Progress** | Average, best score, trend and past quizzes of one library. |
 | **Settings** | **Back up** saves all libraries **and your history** to one `.json` file. **Restore** says what is in such a file, then loads it (other libraries are kept, the same ones are replaced). Also: storage protection, theme, version, help. |
 
@@ -39,7 +39,7 @@ Country,Capital,Continent,Language,Fun fact
 France,Paris,Europe,French,The Eiffel Tower was built for the 1889 World's Fair
 ```
 
-Notes: XLSX imports use the first sheet only. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Multiple choice needs at least 2 distinct values in the answer column; cards without a possible wrong option are skipped.
+Notes: For an XLSX file you choose the sheet; in a batch, a file that needs no check uses its first sheet. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Multiple choice needs at least 2 distinct values in the answer column; cards without a possible wrong option are skipped.
 
 ## Size limits
 

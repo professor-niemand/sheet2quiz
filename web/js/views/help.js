@@ -28,7 +28,7 @@ function help() {
       example([["Country", "Capital", "Continent"], ["France", "Paris", "Europe"], ["Japan", "Tokyo", "Asia"], ["Peru", "Lima", "South America"]])),
     points("Files",
       "CSV, TSV, TXT and XLSX files work. Save an old .xls file as .xlsx or .csv first.",
-      "From an XLSX file with several sheets, the first sheet is used.",
+      "From an XLSX file with several sheets, you choose one before it is saved. When you import several files at once, a file that needs no check uses its first sheet.",
       "A percentage in an XLSX file arrives as a plain number: 25% becomes 0.25. Save the file as CSV to keep it as shown.",
       "Very large files import fastest as CSV."),
     points("How quizzes work",

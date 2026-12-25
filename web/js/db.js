@@ -13,12 +13,15 @@
  * When saving or loading fails, the functions here reject with an Error whose message is
  * plain enough to show to the user. Callers must catch it.
  *
- * Depends on: backup.js (checks a backup file before it is saved).
- * Exports: uid, saveLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
+ * Depends on: backup.js (checks a backup file before it is saved), stats.js and library.js (keep
+ * history and saved choices right when a library's cards are replaced).
+ * Exports: uid, saveLibrary, updateLibrary, listLibraries, getLibrary, deleteLibrary, saveSession,
  *          listSessions, allSessions, loadChoices, saveChoices, exportAll, importAll,
  *          lastBackup, noteBackup, protectStorage, storageStatus
  */
 import { parseBackup } from "./backup.js";
+import { keepHistory } from "./stats.js";
+import { remapChoices } from "./library.js";
 
 const DB_NAME = "flashcards";
 const VERSION = 1; // bump only together with a migration in onupgradeneeded below
@@ -78,6 +81,30 @@ export const uid = () => crypto.randomUUID();
 export const saveLibrary = (lib) => tx("libraries", "readwrite", (s) => s.put(lib));
 export const listLibraries = () => tx("libraries", "readonly", (s) => s.getAll());
 export const getLibrary = (id) => tx("libraries", "readonly", (s) => s.get(id));
+
+/**
+ * Replace the cards of a saved library with `table` ({ headers, rows }), keeping its id, name and
+ * history. Old history is converted first (see keepHistory) in the same transaction, so it can
+ * never point at the new rows. Rejects, changing nothing, when the library no longer exists.
+ */
+export async function updateLibrary(id, { headers, rows }) {
+  let oldHeaders;
+  await tx(["libraries", "sessions"], "readwrite", (libraries, sessions) => {
+    const request = libraries.get(id);
+    request.onsuccess = () => {
+      const old = request.result;
+      if (!old) return libraries.transaction.abort(); // deleted meanwhile, for example in another tab
+      oldHeaders = old.headers;
+      const history = sessions.index("libraryId").getAll(id);
+      history.onsuccess = () => {
+        for (const s of keepHistory(old, history.result)) sessions.put(s);
+        libraries.put({ ...old, headers, rows });
+      };
+    };
+  });
+  // Saved setup choices name columns by number. A failure only means choosing again.
+  try { saveChoices(id, remapChoices(loadChoices(id), oldHeaders, headers)); } catch { /* storage is full or blocked */ }
+}
 
 /** Delete a library together with all of its quiz history and its remembered setup choices. */
 export async function deleteLibrary(id) {

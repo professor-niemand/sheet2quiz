@@ -1,9 +1,10 @@
 /**
- * library.js: how libraries are listed: their tile, their order, search, and dates in words.
+ * library.js: how libraries are listed (tile, order, search, dates in words), and how a library
+ * with the same name as another is named or updated.
  * Pure functions only (no DOM, no storage), covered by tests/library.test.mjs.
  *
  * Exports: TILE_COLOURS, tileLetters, tileColour, lastUsed, sortByUse, searchLibraries,
- *          daysAgo, dayText
+ *          daysAgo, dayText, findSameName, freeName, remapChoices
  */
 
 // ---------- The tile that marks a library ----------
@@ -66,4 +67,45 @@ export function dayText(ts, now = Date.now()) {
   if (days === 1) return "Yesterday";
   const sameYear = new Date(ts).getFullYear() === new Date(now).getFullYear();
   return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+// ---------- Same names and updates ----------
+
+/** How names are compared: letter case and outer spaces do not make two libraries different. */
+const sameAs = (name) => name.trim().toLowerCase();
+
+/** The library called `name`, or null. Of several, the one imported last. */
+export const findSameName = (libs, name) => libs.filter((l) => sameAs(l.name) === sameAs(name))
+  .reduce((newest, l) => (!newest || l.createdAt > newest.createdAt ? l : newest), null);
+
+/** `name`, or "name (2)", "name (3)"... if a library already has it. */
+export function freeName(name, libs) {
+  let free = name;
+  for (let n = 2; findSameName(libs, free); n++) free = `${name} (${n})`;
+  return free;
+}
+
+/**
+ * The saved setup choices (see views/setup.js) after the columns of a library changed. Columns
+ * are saved as numbers, so each one is found again by its name. A column that is gone is
+ * dropped, and the setup screen then guesses. A new column is shown after answering.
+ */
+export function remapChoices(choices, oldHeaders, newHeaders) {
+  const move = (col) => {
+    const at = newHeaders.indexOf(oldHeaders[col]);
+    return at < 0 ? undefined : at;
+  };
+  const out = { ...choices };
+  for (const side of ["qCol", "aCol"]) {
+    if (move(choices[side]) === undefined) delete out[side];
+    else out[side] = move(choices[side]);
+  }
+  // Versions before v0.7 saved one `filterCol` instead of a `filters` list.
+  const filters = choices.filters ?? (Number.isInteger(choices.filterCol) ? [{ col: choices.filterCol }] : null);
+  delete out.filterCol;
+  if (Array.isArray(filters)) out.filters = filters.filter((f) => move(f.col) !== undefined).map((f) => ({ ...f, col: move(f.col) }));
+  if (Array.isArray(choices.show)) {
+    out.show = newHeaders.flatMap((name, i) => (!oldHeaders.includes(name) || choices.show.includes(oldHeaders.indexOf(name)) ? [i] : []));
+  }
+  return out;
 }

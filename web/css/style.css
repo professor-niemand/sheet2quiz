@@ -121,25 +121,67 @@ button.back { color: var(--fg); }
 /* ---------- 5. Panels and forms ---------- */
 .panel { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card); }
 .field { display: block; margin-top: 12px; font-weight: 600; }
-select, input[type=number], input[type=search] { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 10px 12px;
+select, input[type=number], input[type=search], input[type=text] { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 10px 12px;
   border: 1px solid var(--control); border-radius: var(--r-input); background: var(--card); color: var(--fg); font: inherit; font-weight: 400; }
 .values { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 6px 14px; border: 1px solid var(--control); border-radius: 999px; background: var(--card); font-weight: 400; }
-.chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.chip:has(input:disabled) { opacity: .75; } /* question and answer columns are locked on */
+.chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; margin: 0; padding: 6px 16px; border: 1px solid var(--control); border-radius: 999px; background: var(--card); font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; } /* unseen, but it takes the tap and the focus */
+.chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chip:has(input:checked)::before { content: ""; flex: none; width: 6px; height: 11px; margin: 0 2px 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } /* a tick, so colour is not the only sign */
+.chip:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chip:has(input:disabled) { opacity: .75; cursor: default; } /* locked columns, and card sets with nothing in them */
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 /* Filters on the setup screen: one block per filter, separated by hairlines */
 .filter { padding: 12px 0; border-top: 1px solid var(--line); }
 .filter:first-child { border-top: 0; padding-top: 0; }
 .filter-head { display: flex; align-items: center; gap: 8px; }
 .filter-head select { margin-top: 0; font-weight: 600; }
-details.show-panel summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-details.show-panel[open] summary { margin-bottom: 6px; }
+.filter-head > span { flex: none; font-weight: 600; }
+.filter-head select { flex: 1; min-width: 0; }
+.filter-head .remove-filter { flex: none; margin-left: auto; font-weight: 700; }
+.filters:not(:empty) { margin-top: 12px; }
+.add-filter { margin-top: 8px; font-weight: 700; }
+.status { margin: 8px 0 0; }
+.status:empty { display: none; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 10px; margin-bottom: 8px; }
+.pair .field { min-width: 0; margin: 0; }
+/* The row that opens "Shown after each answer" */
+.panel-row { display: flex; justify-content: space-between; width: 100%; border-radius: var(--r-panel); text-align: left; }
+.panel-row > span { display: flex; flex-direction: column; }
+/* Dialogs sit at the bottom of the screen, near the thumb */
+dialog.sheet { width: min(100%, 680px); max-width: 100%; max-height: 85vh; margin: auto auto 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-panel) var(--r-panel) 0 0; background: var(--card); color: var(--fg); }
+dialog.sheet::backdrop { background: color-mix(in srgb, var(--toast-bg) 45%, transparent); }
+dialog.sheet .field { margin-top: 0; }
+.row.end { justify-content: flex-end; margin-bottom: 0; }
+
+/* ---------- Import check ---------- */
+.file-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; overflow-wrap: anywhere; }
+.file-head > svg { flex: none; color: var(--accent); }
+.file-head > div { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.pill.good, .pill.due { display: inline-flex; align-items: center; gap: 4px; }
+.pill.good { background: var(--ok-bg); color: var(--ok-text); font-weight: 700; }
+.preview { padding: 0; }
+.preview table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.preview th, .preview td { min-width: 90px; padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.preview thead th { border-top: 0; }
+.preview th.likely { background: var(--accent-soft); color: var(--accent); }
+.preview td > div { display: -webkit-box; max-width: 220px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } /* a very long cell must not fill the screen */
+.warnings { display: flex; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: var(--r-panel); background: var(--review-bg); color: var(--review-text); overflow-wrap: anywhere; }
+.warnings svg { flex: none; }
+.warnings ul { margin: 0; padding: 0; list-style: none; }
+.clash { min-width: 0; margin-inline: 0; }
+.clash legend { float: left; width: 100%; margin-bottom: 6px; padding: 0; font-weight: 700; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.clash legend + * { clear: both; }
+.choice { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.summary li { display: flex; gap: 12px; overflow-wrap: anywhere; }
+.summary svg { flex: none; }
+.summary li.ok svg { color: var(--ok-text); }
+.summary li.bad svg { color: var(--bad-text); }
+.summary p { margin: 0; }
+ul.summary { margin-top: 14px; }
 
 /* ---------- 6. Libraries ---------- */
-/* What to check after an import */
-.notice { margin-bottom: 14px; border-color: var(--accent); overflow-wrap: anywhere; }
-.notice ul { margin: 0 0 12px; padding-left: 1.25rem; }
 .search { position: relative; margin-bottom: 14px; }
 .search svg { position: absolute; top: 14px; left: 16px; color: var(--muted); pointer-events: none; }
 .search input { margin: 0; padding-left: 46px; }

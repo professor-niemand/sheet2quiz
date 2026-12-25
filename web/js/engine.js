@@ -11,8 +11,8 @@
  *   card     = one row of a library (referred to by its row index, "rowIdx").
  *   qCol/aCol = the column indexes chosen as question and answer.
  *
- * Exports: norm, key, shuffle, normalizeTable, guessColumns, questionCount, columnValues,
- *          filterValues, valueLabel, findCards, selectCards, buildQuestion, columnsToShow,
+ * Exports: norm, key, shuffle, normalizeTable, guessColumns, guessedByName, questionCount,
+ *          savedCount, questionsToAsk, columnValues, filterValues, valueLabel, findCards, selectCards, buildQuestion, columnsToShow,
  *          isCorrect, summarise
  */
 
@@ -128,6 +128,15 @@ export function questionCount(typed, lastValid) {
   return Number.isFinite(n) && n >= 1 ? n : lastValid;
 }
 
+/** True when a heading was recognised by guessColumns(), so the guess is more than "the first two". */
+export const guessedByName = (headers) => headers.some((h) => QUESTION_NAMES.includes(key(h)) || ANSWER_NAMES.includes(key(h)));
+
+/** A wanted number of questions: "all" or a whole number. `fallback` when `value` is neither. */
+export const savedCount = (value, fallback) => (value === "all" ? "all" : questionCount(value, fallback));
+
+/** How many questions are really asked when `wanted` (a number or "all") meets `available` cards. */
+export const questionsToAsk = (wanted, available) => (wanted === "all" ? available : Math.min(wanted, available));
+
 // ---------- Column values ----------
 
 // Distinct values per column, cached per library object. Without the cache every
@@ -236,9 +245,10 @@ export function findCards(lib, opts) {
 /**
  * Choose which cards (row indexes) a quiz will ask about, in random order.
  * opts: the same as for findCards(), plus `count`: at most this many cards are returned.
+ * With `ids`, the cards are taken from that list instead (for example the cards to review).
  */
 export function selectCards(lib, opts, rng = Math.random) {
-  return shuffle(findCards(lib, opts).ids, rng).slice(0, Math.max(0, opts.count));
+  return shuffle(opts.ids ?? findCards(lib, opts).ids, rng).slice(0, Math.max(0, opts.count));
 }
 
 // ---------- Questions and scores ----------

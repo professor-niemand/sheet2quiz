@@ -4,7 +4,7 @@
 // line and a row with a missing answer, because real spreadsheets look like that.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow,
+import { savedCount, questionsToAsk, guessedByName, normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow,
   findCards, filterValues, valueLabel, guessColumns, questionCount } from "../web/js/engine.js";
 
 const grid = [
@@ -228,4 +228,24 @@ test("rows with nothing in the likely answer column are reported", () => {
   const t = normalizeTable([["Id", "Term", "Definition"], ["1", "a", ""], ["2", "b", "B"]]);
   assert.deepEqual(t.warnings, ['1 row has nothing in "Definition", the likely answer column (first: row 2).']);
   assert.deepEqual(normalizeTable([["Only"], ["1"]]).warnings, [], "one column has no answer column");
+});
+
+// ---------- Question count chips ----------
+
+test("savedCount keeps all and whole numbers, and falls back for anything else", () => {
+  assert.equal(savedCount("all", 10), "all");
+  assert.equal(savedCount(15, 10), 15);
+  assert.equal(savedCount("", 10), 10);
+  assert.equal(savedCount(undefined, "all"), "all");
+});
+
+test("questionsToAsk: never more than the cards available", () => {
+  assert.equal(questionsToAsk("all", 31), 31);
+  assert.equal(questionsToAsk(10, 7), 7);
+  assert.equal(questionsToAsk(5, 7), 5);
+});
+
+test("guessedByName is true only when a heading was recognised", () => {
+  assert.equal(guessedByName(["Topic", "QUESTION"]), true);
+  assert.equal(guessedByName(["Country", "Capital"]), false);
 });

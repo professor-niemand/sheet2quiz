@@ -14,7 +14,8 @@
  * row numbers in `missed`.
  *
  * Depends on: engine.js (how cell texts are compared).
- * Exports: kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards
+ * Exports: kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards,
+ *          keepHistory
  */
 import { key as cellKey, norm } from "./engine.js";
 
@@ -62,7 +63,7 @@ export const savedAnswers = (lib, opts, answers) => answers.map(({ rowIdx, ok, p
  * An old session gives only its missed cards. The rest are left out: it does not say which
  * other cards were asked. It is ignored if its columns or rows are no longer in the library.
  * That cannot detect other rows under the same headings, so whatever replaces the rows of a
- * library must also deal with its old sessions.
+ * library must first call keepHistory().
  */
 function sessionAnswers(lib, session) {
   if (session.answers) return session.answers;
@@ -88,3 +89,14 @@ export function groupCards(lib, opts, ids, sessions) {
   }
   return groups;
 }
+
+// ---------- Replacing a library's cards ----------
+
+/**
+ * Call before the rows of a library are replaced. Sessions saved before v0.7 name their missed
+ * cards by row number, which would then point at other cards. This returns copies of those
+ * sessions with `answers` worked out from the old rows; sessions that have answers already are
+ * not returned. `picked` is "" because it was never saved.
+ */
+export const keepHistory = (oldLib, sessions) => sessions.filter((s) => !s.answers)
+  .map((s) => ({ ...s, answers: sessionAnswers(oldLib, s).map((a) => ({ ...a, picked: "" })) }));

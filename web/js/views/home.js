@@ -2,20 +2,18 @@
  * views/home.js: the Libraries tab, the first screen.
  *
  * Shows, top to bottom:
- *   1. Import, which adds a spreadsheet as a new library
- *   2. after an import with problems: what to check, until the user closes it
- *   3. a search box, from SEARCH_FROM libraries
- *   4. how many cards are to review, if any
- *   5. the libraries, most recently used first, each with a bar of its card states
+ *   1. Import, which takes one or several spreadsheets (they can also be dropped on the screen)
+ *   2. a search box, from SEARCH_FROM libraries
+ *   3. how many cards are to review, if any
+ *   4. the libraries, most recently used first, each with a bar of its card states
  * Without libraries: how it works, Import, and "Try a sample".
  *
- * Opens: "setup" (tap a library). Registered as "home".
+ * Opens: "setup" (tap a library), "import" (chosen or dropped files). Registered as "home".
  */
 import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
-import { go, refresh, leaveCheck, register } from "../router.js";
+import { go, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
-import { parseFile } from "../parse.js";
 import { findCards, guessColumns } from "../engine.js";
 import { groupCards } from "../stats.js";
 import { tileLetters, tileColour, lastUsed, sortByUse, searchLibraries, dayText } from "../library.js";
@@ -23,35 +21,14 @@ import { tileLetters, tileColour, lastUsed, sortByUse, searchLibraries, dayText 
 const SEARCH_FROM = 6; // a shorter list is quicker to look through than to search
 const SAMPLE = "samples/world-capitals.csv"; // part of the app, so it is there offline too
 
-// What to check after an import: library id -> { name, warnings }. Kept here, not in the
-// screen, so a message survives redraws and moving between screens until it is closed.
-const notices = new Map();
-let searchText = ""; // kept here for the same reason
-
-/** The message listing one import's warnings, with a button that closes it. */
-function notice(id, { name, warnings }) {
-  const box = h("div", { class: "panel notice", role: "status" },
-    h("h2", {}, `Check "${name}"`),
-    h("ul", {}, warnings.map((w) => h("li", {}, w))),
-    h("button", { type: "button", "aria-label": `Close the message about ${name}`,
-      onclick: () => { notices.delete(id); box.remove(); } }, "Close"));
-  return box;
-}
+let searchText = ""; // kept here, not in the screen, so it survives moving between screens
 
 // ---------- Importing ----------
 
-/** Save a spreadsheet file as a new library. Shows a message when that fails. */
-async function importFile(file) {
-  try {
-    const [{ headers, rows, warnings }] = (await parseFile(file)).sheets; // the first sheet
-    const lib = { id: db.uid(), name: file.name.replace(/\.[^.]+$/, ""), headers, rows, createdAt: Date.now() };
-    await db.saveLibrary(lib);
-    if (warnings.length) notices.set(lib.id, { name: lib.name, warnings });
-    searchText = ""; // or the new library could be hidden by an old search
-    await db.protectStorage(); // a good moment to ask: the user now has something worth keeping
-    toast(`Imported ${lib.name}: ${plural(rows.length, "card")}`);
-    refresh("home");
-  } catch (err) { toast(err.message); }
+/** Hand the files to the import screen. `direct` imports them without a check. */
+function startImport(files, direct = false) {
+  searchText = ""; // or the new library could be hidden by an old search
+  go("import", { files, direct, index: 0, log: [] });
 }
 
 /** Import the example that comes with the app. */
@@ -62,8 +39,20 @@ async function trySample() {
     if (!response.ok) throw new Error(response.statusText);
     blob = await response.blob();
   } catch { return toast("The sample could not be loaded. Try again when you are online."); }
-  await importFile(new File([blob], "World capitals.csv"));
+  startImport([new File([blob], "World capitals.csv")], true);
 }
+
+/** True when what is being dragged is files, not for example selected text. */
+const dragsFiles = (e) => Boolean(e.dataTransfer?.types.includes("Files"));
+
+// Files can be dropped anywhere on this screen. Elsewhere a drop is ignored: without this the
+// browser would open the file in place of the app, and a running quiz would be lost.
+window.addEventListener("dragover", (e) => { if (dragsFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (!dragsFiles(e)) return;
+  e.preventDefault();
+  if (document.getElementById("importFiles") && e.dataTransfer.files.length) startImport([...e.dataTransfer.files]);
+});
 
 // ---------- The list ----------
 
@@ -145,13 +134,12 @@ async function home() {
   const [all, sessions] = await Promise.all([db.listLibraries(), db.allSessions()]);
   if (left()) return;
   const libs = sortByUse(all, sessions);
-  for (const id of notices.keys()) if (!libs.some((l) => l.id === id)) notices.delete(id); // deleted meanwhile
 
-  // Hidden file picker; the Import button opens it.
-  const picker = h("input", { type: "file", accept: ".csv,.tsv,.txt,.xlsx", hidden: true, onchange: (e) => {
-    const file = e.target.files[0];
+  // Hidden file picker; the Import button opens it. Its id also tells the drop handler where we are.
+  const picker = h("input", { type: "file", id: "importFiles", accept: ".csv,.tsv,.txt,.xlsx", multiple: true, hidden: true, onchange: (e) => {
+    const files = [...e.target.files];
     e.target.value = ""; // so choosing the same file again after an error works
-    if (file) importFile(file);
+    if (files.length) startImport(files);
   } });
   const importButton = h("button", { type: "button", class: "primary", onclick: () => picker.click() }, icon("plus"), "Import");
 
@@ -169,7 +157,6 @@ async function home() {
   }
   const { box, list } = libraryList(libs, rows);
   mount(h("div", { class: "page-head" }, title, importButton), picker,
-    [...notices].map(([id, n]) => notice(id, n)),
     box, reviewBanner(toReview), legend(), list);
 }
 

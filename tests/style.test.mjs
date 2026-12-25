@@ -58,7 +58,7 @@ test("Auto on a dark system uses the same colours as Dark", () => {
 });
 
 test("inputs, options and buttons use the stronger border colour", () => {
-  for (const selector of ["button", "select, input[type=number], input[type=search]", ".chip"]) {
+  for (const selector of ["button", "select, input[type=number], input[type=search], input[type=text]", ".chip"]) {
     const at = css.indexOf("\n" + selector + " {");
     assert.ok(at >= 0, selector);
     assert.match(css.slice(at, css.indexOf("}", at)), /border: 1px solid var\(--control\)/, selector);

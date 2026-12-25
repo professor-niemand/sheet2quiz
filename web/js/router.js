@@ -5,7 +5,7 @@
  * with go("name", ...args). Views therefore never import each other, which avoids
  * circular imports and keeps each view file self-contained.
  *
- * Screen names in use: "home", "setup", "quiz", "results", "progress", "settings", "help".
+ * Screen names in use: "home", "import", "setup", "quiz", "results", "progress", "settings", "help".
  *
  * How Back works: "home" is always the first entry in the browser's history (depth 0). Opening
  * another screen adds an entry, or replaces the current one where going back to it makes no

@@ -13,7 +13,7 @@
  *   router.js   opens screens by name, Back button (tested in Node)
  *   theme.js    colour theme (plain script in <head>)
  *   update.js   offline cache and "New version ready"
- *   views/      one file per screen: home, setup, quiz, results, history, settings, help
+ *   views/      one file per screen: home, import, setup, quiz, results, history, settings, help
  *
  * This file only wires things together: it loads the views (each registers itself with
  * the router), fills the bottom bar, opens the home screen and turns on offline use.
@@ -25,6 +25,7 @@ import { startOffline } from "./update.js";
 
 // Importing a view file registers its screen with the router (see the end of each file).
 import "./views/home.js";
+import "./views/import.js";
 import "./views/setup.js";
 import "./views/quiz.js";
 import "./views/results.js";

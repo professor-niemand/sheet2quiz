@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards } from "../web/js/stats.js";
+import { kindOf, onlyQuizzes, latestQuiz, quizSummary, cardKey, savedAnswers, groupCards, keepHistory } from "../web/js/stats.js";
 
 const lib = { id: "lib1", name: "Capitals", createdAt: 1, headers: ["Country", "Capital", "Continent"],
   rows: [["France", "Paris", "Europe"], ["Spain", "Madrid", "Europe"], ["Japan", "Tokyo", "Asia"], ["Peru", "Lima", "America"]] };
@@ -109,4 +109,25 @@ test("200,000 cards are grouped quickly", () => {
   const start = Date.now();
   assert.equal(groupCards(big, opts, big.rows.map((_, i) => i), [oldSession(1, [5])]).unasked.length, 199999);
   assert.ok(Date.now() - start < 3000);
+});
+
+// ---------- Replacing the cards of a library (12) ----------
+
+/** The same library after an update: rows moved, one new row, columns in another order. */
+const updated = { ...lib, headers: ["Capital", "Country"], rows: [["Rome", "Italy"], ["Madrid", "Spain"], ["Paris", "France"]] };
+
+test("keepHistory: old sessions get answers from the old rows, so they follow the card, not the row number", () => {
+  const [kept] = keepHistory(lib, [oldSession(5, [1])]);
+  assert.deepEqual(kept.answers, [{ key: cardKey(lib, opts, 1), ok: false, picked: "" }]);
+  const groups = groupCards(updated, { qCol: 1, aCol: 0 }, [0, 1, 2], [kept]);
+  assert.deepEqual(groups, { known: [], review: [1], unasked: [0, 2] });
+});
+
+test("keepHistory: an old session that no longer fits says nothing, also about the new rows", () => {
+  const [kept] = keepHistory(lib, [oldSession(5, [1], { qName: "Gone" })]);
+  assert.deepEqual(kept.answers, []);
+});
+
+test("keepHistory: returns only the sessions that had to change", () => {
+  assert.deepEqual(keepHistory(lib, [session(1, { 0: true })]), []);
 });

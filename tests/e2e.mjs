@@ -7,7 +7,8 @@
 // button, results, past quizzes, loading again while offline, empty cells being
 // left off the card, guessed columns, the remembered question count, blank cells in filters, fair
 // options, repeated cards, one saved result per quiz, bad and good backups, failed saves, deleting a library,
-// import warnings, Windows-1252 files and line breaks inside cells, and retries that are saved with
+// the import check, several files at once, updating a library with its history, renaming, cards to
+// review, Windows-1252 files and line breaks inside cells, and retries that are saved with
 // their answers but left out of the averages, the security rule (including a large XLSX file), the old
 // theme setting, and "New version ready".
 import { createRequire } from "node:module";
@@ -38,9 +39,21 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
 const btn = (name) => page.getByRole("button", { name });
 const body = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-const chip = (text) => page.locator(".show-cols .chip", { hasText: text }).locator("input"); // "Show after answering" boxes
+const chip = (text) => page.locator(".show-cols .chip", { hasText: text }).locator("input"); // "Shown after each answer" boxes
 const filter = (n) => page.locator(".filter").nth(n);                                         // n-th filter block
-const available = () => page.locator("p.hint[aria-live=polite]").innerText();                 // "N cards match..."
+const setChip = (text) => page.locator(".sets .chip", { hasText: text });                      // All, To review, Not asked
+const available = () => setChip("All").innerText();                                           // "All N"
+const start = () => page.locator(".actionbar button.primary");                                // "Start N questions"
+const asked = async () => (await start().innerText()).match(/\d+/)?.[0];                        // the N of that button
+const amount = (text) => page.locator(".amounts .chip", { hasText: text }).locator("input");
+/** Choose "Other" and type a number of questions. */
+const setCount = async (text) => { await amount("Other").check(); await page.fill("#count", text); await page.locator("#count").blur(); };
+const openColumns = () => page.locator(".panel-row").click();
+const columnsSummary = () => page.locator(".panel-row .hint").innerText();
+const csv = (name, text) => ({ name: name + ".csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+const choose = (files) => page.setInputFiles("#importFiles", files);
+/** Import one file from the Libraries tab and confirm the check screen. */
+const importOne = async (file) => { await choose(file); await page.locator("#importBtn").click(); await title("Libraries").waitFor(); };
 
 const rows = page.locator("ul.libs > li");                                                     // the libraries on the first tab
 const row = (name) => page.locator("ul.libs > li", { hasText: name });
@@ -61,7 +74,7 @@ async function open(place) {
 const goHome = () => open("home");
 
 /** Open the setup screen of a library on the first tab. */
-const study = async (library) => { await library.locator("button.lib").click(); await page.waitForSelector("#count"); };
+const study = async (library) => { await library.locator("button.lib").click(); await page.waitForSelector("#qCol"); };
 
 /** Delete a library with the menu on its setup screen. */
 async function removeLibrary(name) {
@@ -146,7 +159,7 @@ try {
   await title("Libraries").waitFor();
   await study(row("World capitals"));
   assert.ok(await page.locator("#nav").isHidden(), "no bottom bar on the setup screen");
-  await btn("Start quiz").click();
+  await start().click();
   await page.waitForSelector(".option");
   assert.ok(await page.locator("#nav").isHidden(), "no bottom bar during a quiz");
   await goBack();
@@ -166,10 +179,21 @@ try {
   await btn("Try a sample").waitFor();
 
   // ----- Import a CSV and an XLSX -----
-  for (const file of ["samples/world-capitals.csv", "samples/world-capitals.xlsx"]) {
-    await page.setInputFiles("input[type=file][accept*=csv]", file);
-    await page.waitForTimeout(500);
-  }
+  await choose("samples/world-capitals.csv");
+  await title("Check your import").waitFor();
+  assert.ok(await page.locator("#nav").isHidden(), "no bottom bar during an import");
+  assert.match(await page.locator(".file-head").innerText(), /world-capitals\.csv[\s\S]*10 cards, 5 columns[\s\S]*Looks good/);
+  assert.equal(await page.locator(".preview tbody tr").count(), 3, "first three rows shown");
+  await goBack();
+  await title("Libraries").waitFor();
+  assert.equal(await libCount(), 0, "leaving the check screen saves nothing");
+  await importOne("samples/world-capitals.csv");
+  await choose("samples/world-capitals.xlsx");
+  await page.getByText("You already have a library called world-capitals").waitFor();
+  await page.getByLabel("Add as a separate library").check();
+  await page.locator("#importBtn").click();
+  await title("Libraries").waitFor();
+  await rows.nth(1).waitFor();
   assert.equal(await libCount(), 2, "both imports listed");
 
   // ----- Setup: two filters that must BOTH match -----
@@ -177,26 +201,27 @@ try {
   assert.equal(await page.locator(".filter").count(), 0, "no filters to start with");
   assert.ok(await page.locator("#exitBtn").isHidden(), "Exit is hidden on the setup screen");
 
-  await btn("Add filter").click();
+  await btn(/^Add (a|another) filter$/).click();
   assert.equal(await filter(0).locator(".filter-col").inputValue(), "2", "first filter suggests Continent");
   await keepOnly(0, ["Europe"]);
-  assert.match(await available(), /^3 cards match/, "Europe: France, Spain, Italy");
+  assert.match(await available(), /^All 3$/, "Europe: France, Spain, Italy");
 
-  await btn("Add filter").click();
+  await btn(/^Add (a|another) filter$/).click();
   assert.equal(await filter(1).locator(".filter-col").inputValue(), "3", "second filter suggests Language");
   assert.ok(await filter(0).locator('.filter-col option[value="3"]').isDisabled(), "a column can only be used once");
   await keepOnly(1, ["French", "Spanish"]);
-  assert.match(await available(), /^2 cards match/, "Europe AND (French or Spanish): France, Spain");
+  assert.match(await available(), /^All 2$/, "Europe AND (French or Spanish): France, Spain");
 
   // ----- Setup: hide two columns on the card -----
-  await page.fill("#count", "2");
-  await page.locator("details.show-panel summary").click();
+  await setCount("2");
+  await openColumns();
   await chip("Fun fact").uncheck();
   await chip("Language").uncheck();
-  assert.match(await page.locator("details.show-panel summary").innerText(), /3 of 5/);
+  assert.match(await columnsSummary(), /3 of 5/);
   assert.ok(await chip("Country").isDisabled(), "question column locked on");
   assert.ok(await chip("Capital").isDisabled(), "answer column locked on");
-  await btn("Start quiz").click();
+  await btn("Done").click();
+  await start().click();
 
   // ----- Quiz: two questions, the second answered wrongly on purpose -----
   assert.ok(await page.locator("#exitBtn").isVisible(), "Exit is visible during a quiz");
@@ -231,17 +256,18 @@ try {
   await goHome();
   await study(rows.first());
   assert.equal(await page.locator(".filter").count(), 2, "both filters remembered");
-  assert.match(await available(), /^2 cards match/, "remembered filters still match two cards");
-  await page.locator("details.show-panel summary").click();
+  assert.match(await available(), /^All 2$/, "remembered filters still match two cards");
+  await openColumns();
   assert.equal(await chip("Fun fact").isChecked(), false, "column choice remembered");
   await chip("Fun fact").check();
-  assert.match(await page.locator("details.show-panel summary").innerText(), /4 of 5/, "can be changed again");
-  await filter(1).locator("button[title='Remove this filter']").click();
+  assert.match(await columnsSummary(), /4 of 5/, "can be changed again");
+  await btn("Done").click();
+  await filter(1).locator(".remove-filter").click();
   assert.equal(await page.locator(".filter").count(), 1, "a filter can be removed");
-  assert.match(await available(), /^3 cards match/, "removing a filter widens the cards again");
+  assert.match(await available(), /^All 3$/, "removing a filter widens the cards again");
 
   // ----- Exit: instant, no question, nothing saved -----
-  await btn("Start quiz").click();
+  await start().click();
   await page.waitForSelector(".option");
   await page.locator("#exitBtn").click();
   await title("Libraries").waitFor(); // Exit goes straight to the first tab
@@ -300,11 +326,9 @@ try {
   // ----- Empty cells are left off the card -----
   // The "Notes" cell is empty for hello and the "Example" cell is empty for bye.
   const gappy = "Word,Meaning,Example,Notes\nhello,greeting,Hello there,\nbye,farewell,,Informal\n";
-  await page.setInputFiles("input[type=file][accept*=csv]", { name: "gaps.csv", mimeType: "text/csv", buffer: Buffer.from(gappy) });
-  await page.waitForTimeout(500);
+  await importOne(csv("gaps", gappy));
   await study(rows.first()); // a new library comes first
-  await page.fill("#count", "2");
-  await btn("Start quiz").click();
+  await start().click();
   for (let n = 0; n < 2; n++) {
     await page.waitForSelector(".option");
     const q = await page.locator(".question").innerText();
@@ -322,34 +346,32 @@ try {
   /** Import a CSV given as text and open its setup screen. */
   const studyCsv = async (name, text) => {
     await goHome();
-    await page.setInputFiles("input[type=file][accept*=csv]", { name: name + ".csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+    await importOne(csv(name, text));
     await study(row(name));
   };
-  const count = () => page.locator("#count").inputValue();
-  /** Type a question count and leave the box. */
-  const setCount = async (text) => { await page.fill("#count", text); await page.locator("#count").blur(); };
 
   // Row 5 repeats row 1. "Spanish" has two right answers. Two rows have no topic.
   await studyCsv("phase-two", "Topic,QUESTION,Answer\nA,Spanish,Spain\nA,Spanish,Peru\n,French,France\n,Thai,Thailand\nA,spanish,spain\n");
   assert.equal(await page.locator("#qCol").inputValue(), "1", "question column found by name");
   assert.equal(await page.locator("#aCol").inputValue(), "2", "answer column found by name");
-  assert.match(await available(), /^4 cards match/, "the repeated card counts once");
-  assert.equal(await count(), "4", "10 wanted, 4 available");
+  assert.match(await available(), /^All 4$/, "the repeated card counts once");
+  assert.equal(await asked(), "4", "10 wanted, 4 available");
   await setCount("3");
   await setCount("");
-  assert.equal(await count(), "3", "an empty count goes back to the last valid number");
-  await btn("Add filter").click();
+  assert.equal(await page.locator("#count").inputValue(), "3", "an empty count goes back to the last valid number");
+  assert.equal(await asked(), "3");
+  await btn(/^Add (a|another) filter$/).click();
   assert.equal(await filter(0).locator(".filter-col").inputValue(), "0", "filter suggests Topic");
-  assert.match(await available(), /^4 cards match/, "blank topics are ticked at first");
+  assert.match(await available(), /^All 4$/, "blank topics are ticked at first");
   await keepOnly(0, ["No Topic"]);
-  assert.match(await available(), /^2 cards match/, "only the cards without a topic");
-  assert.equal(await count(), "2", "never more than the cards available");
+  assert.match(await available(), /^All 2$/, "only the cards without a topic");
+  assert.equal(await asked(), "2", "never more than the cards available");
   await filter(0).locator(".chip", { hasText: /^A$/ }).locator("input").check();
-  assert.equal(await count(), "3", "back to the number asked for");
+  assert.equal(await asked(), "3", "back to the number asked for");
   await setCount("4");
 
   // ----- Fair options, and a double tap on "See results" saves one result -----
-  await btn("Start quiz").click();
+  await start().click();
   for (let n = 0; n < 4; n++) {
     await page.waitForSelector(".option");
     const q = await page.locator(".question").innerText();
@@ -368,8 +390,8 @@ try {
 
   // ----- Nothing to ask: the setup screen says why -----
   await studyCsv("one-answer", "Q,A\n1,yes\n2,yes\n");
-  assert.match(await available(), /no wrong answer to offer/);
-  await btn("Start quiz").click();
+  assert.match(await page.locator(".status").innerText(), /no wrong answer to offer/);
+  await start().click();
   assert.equal(await page.locator(".option").count(), 0, "no quiz with a single option");
 
   // Remove both libraries again so the counts below stay the same.
@@ -424,12 +446,14 @@ try {
   }, broken);
   await goHome();
   await breakSaving(true);
-  await page.setInputFiles("input[type=file][accept*=csv]", "samples/world-capitals.csv");
+  await choose("samples/world-capitals.csv");
+  await page.locator("#importBtn").click();
   await page.getByText(/^Could not save/).waitFor();
+  await goHome();
   assert.equal(await libCount(), 4, "a failed import adds nothing");
   await study(oldRow);
-  await page.fill("#count", "1");
-  await btn("Start quiz").click();
+  await setCount("1");
+  await start().click();
   await page.locator(".option").first().click();
   await page.locator("#nextBtn").click();
   await page.waitForSelector(".score");
@@ -443,19 +467,18 @@ try {
   assert.equal(await libCount(), 3);
   assert.equal(await remembered(), null, "its settings are gone");
 
-  // ----- Reading files: Windows-1252, warnings that stay until closed, line breaks on the card -----
+  // ----- Reading files: Windows-1252, warnings before saving, line breaks on the card -----
   // Row 3 has no price and is one cell short. é and £ are single Windows-1252 bytes.
   const messy = Buffer.from('Item,Price\n"caf\xE9\nau lait",\xA33\ntea\nbun,\xA31\n', "latin1");
-  await page.setInputFiles("input[type=file][accept*=csv]", { name: "messy.csv", mimeType: "text/csv", buffer: messy });
-  const warning = page.locator(".notice");
+  await choose({ name: "messy.csv", mimeType: "text/csv", buffer: messy });
+  const warning = page.locator(".warnings");
   await warning.waitFor();
   assert.match(await warning.innerText(), /fewer cells than the headings \(first: row 3\)/);
   assert.match(await warning.innerText(), /likely answer column/);
-  await page.waitForTimeout(4000); // longer than a toast lasts
-  assert.ok(await warning.isVisible(), "the warning stays");
+  await page.locator("#importBtn").click();
+  await title("Libraries").waitFor();
   await study(row("messy"));
-  await page.fill("#count", "2");
-  await btn("Start quiz").click();
+  await start().click();
   for (let n = 0; n < 2; n++) {
     await page.waitForSelector(".option");
     const isCafe = (await page.locator(".question").innerText()).includes("au lait");
@@ -464,9 +487,6 @@ try {
     await page.locator("#nextBtn").click();
   }
   await page.waitForSelector(".score");
-  await goHome();
-  await warning.getByRole("button", { name: /^Close/ }).click();
-  await warning.waitFor({ state: "detached" });
 
   // ----- A retry is saved and labelled, but does not change the average, best or last score -----
   /** Answer the question on screen, right or wrong on purpose, and continue. */
@@ -479,7 +499,7 @@ try {
   const lastTime = () => page.locator(".stats > div", { hasText: "Last time" }).locator("dd").innerText();
   await studyCsv("numbers", "Word,Meaning\none,uno\ntwo,dos\n");
   await setCount("2");
-  await btn("Start quiz").click();
+  await start().click();
   await answer(true);
   await answer(false);
   await page.waitForSelector(".score");
@@ -504,8 +524,78 @@ try {
   assert.match(await page.locator(".review-banner").innerText(), /^1 card to review/, "the one missed in the very first quiz");
 
   // ----- Security rule: a large XLSX still imports (the reader needs a worker for it) -----
-  await page.setInputFiles("input[type=file][accept*=csv]", { name: "large.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: largeXlsx() });
+  await importOne({ name: "large.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: largeXlsx() });
   await row("large").waitFor();
+
+  // ----- Same name: update the library and keep its history -----
+  const before = await libCount();
+  await choose(csv("numbers", "Word,Meaning\nthree,tres\none,uno\ntwo,dos\n"));
+  await page.getByText("You already have a library called numbers").waitFor();
+  assert.ok(await page.getByLabel("Update it and keep my history").isChecked(), "updating is the first choice");
+  await page.locator("#importBtn").click();
+  await title("Libraries").waitFor();
+  await page.getByText("Updated numbers: 3 cards").waitFor();
+  assert.equal(await libCount(), before, "no second library");
+  assert.equal(await row("numbers").locator(".states").getAttribute("aria-label"), "2 known, 0 to review, 1 not asked yet");
+
+  // ----- Rename, from the library menu -----
+  await study(row("numbers"));
+  assert.equal(await setChip("To review").innerText(), "To review 0");
+  assert.ok(await setChip("To review").locator("input").isDisabled(), "nothing to review");
+  assert.equal(await setChip("Not asked").innerText(), "Not asked 1");
+  await page.locator(".menu summary").click();
+  await btn("Rename").click();
+  await page.fill("#libName", "numbers in Spanish");
+  await btn("Save name").click();
+  await title("numbers in Spanish").waitFor();
+
+  // ----- Several files at once, dropped on the screen: only problems stop, then a summary -----
+  await goHome();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["Q,A\n1,x\n2,y\n"], "dropped.csv"));
+    data.items.add(new File(["nothing"], "picture.png"));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, cancelable: true }));
+  });
+  await title("Import finished").waitFor();
+  assert.match(await page.locator("ul.summary").innerText(), /dropped\.csv\s+Imported dropped: 2 cards[\s\S]*picture\.png\s+Not imported\. Unsupported file type/);
+  await btn("Done").click();
+  await title("Libraries").waitFor();
+  assert.equal(await libCount(), before + 1);
+  await choose([csv("fine", "Q,A\n1,x\n2,y\n"), csv("short", "Q,A\n1,x\n2\n3,z\n")]);
+  await title("Check your import").waitFor();
+  assert.match(await page.locator(".file-head").innerText(), /short\.csv/, "only the file with a warning stops");
+  await btn("Skip this file").click();
+  await title("Import finished").waitFor();
+  assert.match(await page.locator("ul.summary").innerText(), /Skipped/);
+  await btn("Done").click();
+  await title("Libraries").waitFor();
+  await removeLibrary("fine");
+
+  // ----- Cards to review can be asked on their own, and count as a review -----
+  await study(row("dropped"));
+  await start().click();
+  for (let n = 0; n < 2; n++) {
+    await page.waitForSelector(".option");
+    const right = { 1: "x", 2: "y" }[await page.locator(".question").innerText()];
+    await page.locator(".option", n ? { hasText: right } : { hasNotText: right }).first().click();
+    await page.locator("#nextBtn").click();
+  }
+  await page.waitForSelector(".score");
+  await btn("Another round").click();
+  await setChip("To review").locator("input").check();
+  assert.equal(await asked(), "1");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `setup fits at ${width}px`);
+  }
+  await start().click();
+  await page.locator(".option").first().click();
+  await page.locator("#nextBtn").click();
+  await page.waitForSelector(".score");
+  const review = await page.evaluate(async () => (await (await import("/js/db.js")).allSessions()).sort((a, b) => b.date - a.date)[0]);
+  assert.equal(review.kind, "review");
+  await removeLibrary("dropped");
 
   // ----- Search: shown from 6 libraries, and only narrows the list -----
   assert.equal(await libCount(), 6);
@@ -540,7 +630,7 @@ try {
   const bar = page.locator(".update-bar");
   assert.equal(await bar.count(), 0, "no update offered yet");
   await study(row("numbers"));
-  await btn("Start quiz").click();
+  await start().click();
   await page.waitForSelector(".option");
   const worker = readFileSync(join(site, "sw.js"), "utf8");
   writeFileSync(join(site, "sw.js"), worker.replace(/const VERSION = "[^"]+"/, 'const VERSION = "v-next"'));
