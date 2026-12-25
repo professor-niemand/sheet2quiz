@@ -1,0 +1,37 @@
+# Runs the unit tests and the browser test. Runs on every branch and pull request, and
+# pages.yml calls it before publishing, so a broken version cannot go live.
+name: Tests
+
+on:
+  push:
+    branches-ignore: [main]   # main is tested by pages.yml, which calls this file
+  pull_request:
+  workflow_call:              # lets pages.yml reuse this job
+
+permissions:
+  contents: read              # the tests only need to read the code
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Use Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: npm test
+
+      # Playwright is installed only here, so the app itself gains no dependency.
+      - name: Install the test browser
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Browser test
+        run: npm run test:e2e

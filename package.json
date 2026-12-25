@@ -21,7 +21,7 @@
     "@capacitor/core": "^8.6.0",
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/share": "^8.0.3",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.2",
     "read-excel-file": "^9.3.13"
   },
   "devDependencies": {

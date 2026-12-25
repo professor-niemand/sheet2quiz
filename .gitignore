@@ -1,3 +1,8 @@
 node_modules/
 tests/home.png
 .DS_Store
+
+# Private to each developer: Claude Code chat logs, working notes, local settings
+log/
+planning/
+.claude/settings.local.json

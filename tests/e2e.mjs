@@ -42,6 +42,7 @@ async function keepOnly(n, wanted) {
 
 try {
   await page.goto(`http://localhost:${PORT}/`);
+  await page.waitForSelector(".action"); // the home screen is drawn after the database has loaded
 
   // ----- Home: actions, hints, no Export, Exit hidden -----
   assert.equal(await page.locator(".action").count(), 3, "three actions: import, back up, restore");
