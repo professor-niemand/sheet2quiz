@@ -27,12 +27,13 @@ There is no build step. What is in `web/` is what ships.
 | Order, search and tiles in the library list | `web/js/library.js` (pure functions, has tests) |
 | What Back does, and which screen replaces which | `web/js/router.js` (has tests) |
 | The version number users see | `web/js/version.js` (`package.json` and `package-lock.json` must match; a test checks) |
-| The help page | `web/js/views/help.js` |
+| The Help tab | `web/js/views/help.js` |
+| The logo and app icons | `web/icons/`. The PNG files are drawn from the SVG files. Give a changed icon a new file name, or devices keep the old one |
 | The sample library | `samples/world-capitals.csv` and its copy in `web/samples/` (a test checks they match) |
 | A screen's layout or behaviour | `web/js/views/<screen>.js` |
 | Colours or spacing | `web/css/style.css` (colours are variables at the top) |
 | The computer layout (900px and wider) | the last section of `web/css/style.css` |
-| State bar and missed card, shared by screens | `web/js/parts.js` |
+| Logo with name, state bar and missed card, shared by screens | `web/js/parts.js` |
 | Shared DOM helpers, icons | `web/js/ui.js`, `icons.js` |
 
 Screens never import each other. A screen opens another with `go("name", ...args)` from `router.js`, goes back with `back()`, and registers itself with `register("name", fn)` at the bottom of its file.

@@ -90,11 +90,15 @@ p { margin: 0 0 8px; }
 .appbar { position: sticky; top: 0; z-index: 5; padding: 8px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .exit-btn { padding: 6px 16px; border-color: var(--bad); border-radius: 999px; color: var(--bad-text); font-weight: 700; font-size: .9375rem; }
 .exit-btn:hover:not(:disabled) { border-color: var(--bad); background: var(--bad-bg); }
-/* Bottom bar: Libraries, Progress, Settings. A side menu on wide screens (section 13). */
+/* Bottom bar: Libraries, Progress, Settings, Help. A side menu on wide screens (section 13). */
 .nav { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--card); }
 .nav button { flex: 1; flex-direction: column; gap: 2px; max-width: 200px; min-height: var(--nav-height); padding: 6px 4px; border: 0; background: none; color: var(--muted); font-size: .8125rem; font-weight: 600; }
 .nav button:focus-visible { outline-offset: -3px; } /* the bar ends at the edge of the screen */
-.brand { display: none; } /* the app's name, in the side menu only */
+/* Logo and name: in the side menu on wide screens, on top of Libraries and Help on phones, and in Settings */
+.brand { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+.brand img { flex: none; }
+.brand-2 { color: var(--accent); }
+.nav .brand { display: none; }
 .nav-icon { display: grid; place-items: center; width: 58px; height: 28px; border-radius: 999px; }
 .nav button[aria-current] { color: var(--accent); font-weight: 700; }
 .nav button[aria-current] .nav-icon, .nav button:hover .nav-icon { background: var(--accent-soft); }
@@ -363,6 +367,14 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 .themes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .points { margin: 0; padding-left: 1.25rem; }
 .points li { padding: 3px 0; }
+.points + p, .device + p { margin-top: 12px; }
+/* Steps for one kind of device: closed until asked for */
+.device { border-top: 1px solid var(--line); }
+.device summary { display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 700; cursor: pointer; list-style: none; }
+.device summary::-webkit-details-marker { display: none; }
+.device summary svg { flex: none; color: var(--accent); }
+.device[open] summary svg { transform: rotate(90deg); }
+.device .points { margin-bottom: 14px; }
 .table-scroll { overflow-x: auto; } /* a wide table scrolls by itself, never the whole page */
 .example { width: 100%; border-collapse: collapse; font-size: .875rem; overflow-wrap: break-word; }
 .example th, .example td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; }
@@ -379,7 +391,8 @@ button.setting:hover strong, a.setting:hover strong { color: var(--accent); }
 @media (min-width: 900px) {
   body.has-nav { padding-left: 220px; }
   .nav { inset: 0 auto 0 0; flex-direction: column; justify-content: flex-start; gap: 6px; width: 220px; padding: 24px 18px; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); }
-  .brand { display: block; margin: 0 0 16px; padding: 0 14px; font-size: 1.25rem; font-weight: 700; }
+  .nav .brand { display: flex; margin: 0 0 16px; padding: 0 8px; }
+  .page-brand { display: none; } /* the side menu shows it already */
   .nav button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; max-width: none; min-height: 48px; padding: 0 14px; border-radius: var(--r-input); color: var(--fg); font-size: 1rem; }
   .nav button[aria-current], .nav button:hover { background: var(--accent-soft); }
   .nav-icon { width: auto; height: auto; }

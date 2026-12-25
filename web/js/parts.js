@@ -1,10 +1,15 @@
 /**
  * parts.js: small pieces of screen that more than one view shows.
  *
- * Depends on: ui.js, icons.js. Exports: stateBar, legend, missedCard
+ * Depends on: ui.js, icons.js. Exports: brand, stateBar, legend, missedCard
  */
 import { h } from "./ui.js";
 import { icon } from "./icons.js";
+
+/** The logo with the app's name. The picture is decorative: the name next to it says the same. */
+export const brand = (extra = "") => h("p", { class: `brand ${extra}`.trim() },
+  h("img", { src: "icons/logo.svg", alt: "", width: 32, height: 32 }),
+  h("span", {}, "Sheet", h("span", { class: "brand-2" }, "2"), "Quiz"));
 
 const STATE_NAMES = [["known", "Known"], ["review", "To review"], ["unasked", "Not asked yet"]];
 

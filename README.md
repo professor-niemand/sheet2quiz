@@ -1,3 +1,5 @@
+<img src="web/icons/logo.svg" alt="" width="96" height="96">
+
 # Sheet2Quiz
 
 **[Try it in your browser](https://professor-niemand.github.io/sheet2quiz/)**. It works offline once opened and can be installed to your home screen.
@@ -20,13 +22,14 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 
 ## Finding your way
 
-The bar at the bottom has three places. On a screen 900px or wider it is a menu at the side, libraries are shown in two columns, and a drop area under them takes the place of the Import button. The bar is hidden during a quiz, an import and on the setup screen.
+The bar at the bottom has four places. On a screen 900px or wider it is a menu at the side, libraries are shown in two columns, and a drop area under them takes the place of the Import button. The bar is hidden during a quiz, an import and on the setup screen.
 
 | Place | What is there |
 |---|---|
 | **Libraries** | Your libraries, and **Import** to add one or several CSV or XLSX spreadsheets (or drop them on the screen), with a check before saving. A file with the same name can update its library and keep the history. Tap a library to set up a quiz; its menu (three dots) renames it, opens past quizzes or deletes it. Without any library, **Try a sample** adds an example. |
 | **Progress** | Average, best score, trend and past quizzes of one library. |
-| **Settings** | **Back up** saves all libraries **and your history** to one `.json` file. **Restore** says what is in such a file, then loads it (other libraries are kept, the same ones are replaced). Also: storage protection, theme, version, help. |
+| **Settings** | **Back up** saves all libraries **and your history** to one `.json` file. **Restore** says what is in such a file, then loads it (other libraries are kept, the same ones are replaced). Also: storage protection, theme, version. |
+| **Help** | Quick start, how to install and use the app offline on a phone or computer, moving your data to another device, and how to lay out a spreadsheet. |
 
 Cards can always be rebuilt from your original spreadsheets, but your quiz history exists only in the app, so back up now and then. Settings shows the date of the last backup, and "Due" when it is 14 days old and you have finished quizzes since. It also tells you whether your browser has promised not to clear the app's data automatically, and lets you ask it to.
 
@@ -101,7 +104,7 @@ web/js/db.js         IndexedDB storage, backup/restore, storage protection
 web/js/backup.js     checks a backup file before anything is saved (unit-tested)
 web/js/library.js    tiles, order, search and dates of the library list (unit-tested)
 web/js/version.js    version number and address of the code
-web/js/parts.js      state bar and missed card, shared by screens
+web/js/parts.js      logo, state bar and missed card, shared by screens
 web/js/resume.js     keeps an unfinished quiz (unit-tested)
 web/js/update.js     offline cache and "New version ready"
 web/js/ui.js         DOM helpers, toast, file download
@@ -109,6 +112,7 @@ web/js/icons.js      inline SVG icons
 web/js/router.js     opens screens by name, handles Back (unit-tested)
 web/js/theme.js      theme choice, applied before first paint
 web/js/views/        one file per screen: home, import, setup, quiz, results, progress, session, settings, help
+web/icons/           the logo as SVG and PNG (app icon, maskable, Apple)
 web/samples/         the sample behind "Try a sample", a copy of samples/world-capitals.csv
 web/sw.js            offline cache (update FILES and VERSION when you change files)
 web/vendor/          Papa Parse and read-excel-file (both MIT), committed so it works offline

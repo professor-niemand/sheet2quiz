@@ -13,7 +13,7 @@
  * seeing the old version. Our old caches are deleted automatically on activate.
  * Other apps on the same address share the cache storage, so only touch names starting with PREFIX.
  */
-const VERSION = "v17";
+const VERSION = "v18";
 const PREFIX = "sheet2quiz-";
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -23,7 +23,7 @@ const FILES = [
   "./js/views/home.js", "./js/views/import.js", "./js/views/setup.js", "./js/views/quiz.js", "./js/views/results.js", "./js/views/progress.js", "./js/views/session.js",
   "./js/views/settings.js", "./js/views/help.js", "./samples/world-capitals.csv",
   "./vendor/papaparse.min.js", "./vendor/read-excel-file.min.js",
-  "./icons/icon.svg", "./icons/icon-maskable.svg", "./icons/icon-192.png", "./icons/icon-512.png",
+  "./icons/logo.svg", "./icons/logo-maskable.svg", "./icons/logo-192.png", "./icons/logo-512.png", "./icons/logo-maskable-512.png", "./icons/logo-apple-180.png",
 ];
 
 // "reload" asks the server, not the browser's normal cache, which may still hold an older file.

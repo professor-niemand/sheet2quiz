@@ -70,7 +70,7 @@ export function setExit(fn) {
 }
 
 // Which place of the bottom bar each screen belongs to. Screens not listed hide the bar.
-const PLACES = { home: "home", progress: "progress", settings: "settings", help: "settings" };
+const PLACES = { home: "home", progress: "progress", settings: "settings", help: "help" };
 
 /** Show the bottom bar with the right place marked, or hide it, for the screen called `name`. */
 export function setNav(name) {

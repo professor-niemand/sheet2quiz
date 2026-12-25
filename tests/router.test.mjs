@@ -170,3 +170,12 @@ test("onLeave runs once when its screen is left, by another screen or by Back", 
   b.go("quiz", "lib1");
   assert.equal(left, 2);
 });
+
+test("Help is a tab: changing between tabs does not pile up steps", async () => {
+  const b = await browser();
+  b.go("settings");
+  b.go("help");
+  b.go("progress");
+  history.back(); await settle();
+  assert.equal(b.screen, "home");
+});

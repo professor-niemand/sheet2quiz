@@ -70,11 +70,11 @@ const libCount = () => rows.count();
 /** Press the browser's Back button, and give the app a moment to draw. */
 const goBack = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(300); };
 
-/** Open one of the three tabs. Goes back first when the bottom bar is hidden. */
+/** Open one of the four tabs. Goes back first when the bottom bar is hidden. */
 async function open(place) {
   for (let i = 0; i < 5 && !(await tab(place).isVisible()); i++) await goBack();
   await tab(place).click();
-  await title({ home: "Libraries", progress: "Progress", settings: "Settings" }[place]).waitFor();
+  await title({ home: "Libraries", progress: "Progress", settings: "Settings", help: "Help" }[place]).waitFor();
   await page.waitForTimeout(200); // pressing the current tab draws it again
 }
 const goHome = () => open("home");
@@ -158,10 +158,12 @@ try {
   // ----- Back in the browser: previous screen; in a quiz the same as Exit -----
   await tab("settings").click();
   await title("Settings").waitFor();
-  await btn("Help and file format").click();
+  await tab("help").click();
   await title("Help").waitFor();
-  await goBack();
-  await title("Settings").waitFor();
+  assert.equal(await tab("help").getAttribute("aria-current"), "page");
+  assert.equal(await page.locator("details.device[open]").count(), 0, "device steps start folded");
+  await page.locator("details.device summary", { hasText: "iPhone" }).click();
+  await page.getByText("Press Share, then Add to Home Screen").waitFor();
   await tab("progress").click();
   await title("Progress").waitFor();
   await goBack();
@@ -670,11 +672,14 @@ try {
   // ----- Phone widths: nothing scrolls sideways, and buttons are large enough -----
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const place of ["home", "progress", "settings"]) {
+    for (const place of ["home", "progress", "settings", "help"]) {
       await open(place);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${place} fits at ${width}px`);
       const small = await page.locator("button:visible, a:visible, select:visible").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.textContent));
       assert.deepEqual(small, [], `touch targets on ${place}`);
+      const logo = page.locator("main .brand img");
+      assert.equal(await logo.count(), place === "progress" ? 0 : 1, `logo on ${place}`);
+      if (place !== "progress") assert.ok(await logo.evaluate((el) => el.complete && el.naturalWidth > 0), "the logo loads");
     }
   }
   await goHome();
@@ -814,6 +819,7 @@ try {
     await goHome();
     const menu = await page.locator("#nav").boundingBox();
     assert.deepEqual([menu.x, menu.y, menu.width, menu.height], [0, 0, 220, 800], "side menu");
+    assert.ok(await page.locator("#nav .brand").isVisible() && await page.locator("main .brand").isHidden(), "logo once, in the side menu");
     const one = await rows.nth(0).boundingBox(), two = await rows.nth(1).boundingBox();
     assert.ok(one.y === two.y && two.x > one.x, "two columns");
     const heading = await title("Libraries").boundingBox(), search = await page.locator("#search").boundingBox();
@@ -821,7 +827,7 @@ try {
     assert.ok(await page.locator(".import-btn").isHidden(), "the drop area replaces Import");
     await page.locator(".drop-area").focus();
     await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
-    for (const place of ["home", "progress", "settings"]) {
+    for (const place of ["home", "progress", "settings", "help"]) {
       await open(place);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${place} fits at ${width}px`);
     }
@@ -834,6 +840,7 @@ try {
   assert.ok(await page.locator(".drop-area").isHidden() && await page.locator(".import-btn").isVisible(), "a phone has the Import button");
 
   // ----- A new version: offered, hidden during a quiz, and other apps' caches are left alone -----
+  await ctx.setOffline(false); // offline since the offline check above; a new version needs the network
   await page.evaluate(async () => { await navigator.serviceWorker.ready; await caches.open("field-guide-v1"); });
   const bar = page.locator(".update-bar");
   assert.equal(await bar.count(), 0, "no update offered yet");

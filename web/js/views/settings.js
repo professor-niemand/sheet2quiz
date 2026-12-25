@@ -4,13 +4,14 @@
  * Three panels:
  *   Your data  back up, restore, and whether the browser promised not to clear the data
  *   Theme      Auto, Light, Dim, Dark (applied and remembered by theme.js)
- *   About      version, help, and a link to the code
+ *   About      logo, version, and a link to the code
  *
- * Opens: "help". Registered as "settings".
+ * Registered as "settings".
  */
 import { h, mount, toast, download, plural } from "../ui.js";
 import { icon } from "../icons.js";
-import { go, refresh, leaveCheck, register } from "../router.js";
+import { brand } from "../parts.js";
+import { refresh, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
 import { parseBackup, backupStatus } from "../backup.js";
 import { daysAgo } from "../library.js";
@@ -113,9 +114,8 @@ async function settings() {
       actionRow("upload", "Restore", "Load a backup file. You see what is in it first", () => picker.click()),
       storageRow(storage), picker),
     h("section", { class: "panel" }, h("h2", {}, "Theme"), themeButtons()),
-    h("section", { class: "panel settings" }, h("h2", {}, "About"),
+    h("section", { class: "panel settings" }, h("h2", {}, "About"), brand(),
       infoRow("info", `Version ${APP_VERSION}`, "New versions download by themselves when you are online"),
-      actionRow("book", "Help and file format", "How to lay out a spreadsheet", () => go("help")),
       // A normal link: the app itself never connects to GitHub, only the browser does when it is pressed.
       h("a", { class: "setting", href: CODE_URL, target: "_blank", rel: "noopener noreferrer" },
         rowParts("file", "Open source", "MIT licence, code on GitHub (opens a website)", icon("next")))),

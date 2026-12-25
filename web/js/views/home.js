@@ -19,7 +19,7 @@ import { go, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
 import { shuffle } from "../engine.js";
 import { libraryStates, reviewDeck } from "../stats.js";
-import { stateBar, legend } from "../parts.js";
+import { brand, stateBar, legend } from "../parts.js";
 import { tileLetters, tileColour, lastUsed, sortByUse, searchLibraries, dayText } from "../library.js";
 
 const SEARCH_FROM = 6; // a shorter list is quicker to look through than to search
@@ -135,7 +135,7 @@ async function home() {
 
   const title = h("h1", {}, "Libraries");
   const lead = h("p", { class: "lead" }, "Turn a spreadsheet into a quiz. Everything stays on this device.");
-  if (!libs.length) return mount(title, lead, firstSteps(importButton), picker);
+  if (!libs.length) return mount(brand("page-brand"), title, lead, firstSteps(importButton), picker);
 
   const used = lastUsed(sessions);
   const rows = new Map();
@@ -148,7 +148,7 @@ async function home() {
   const { box, list } = libraryList(libs, rows);
   // A button, so that the drop area also works with a click or the keyboard.
   const dropArea = h("button", { type: "button", class: "drop-area", onclick: openPicker }, icon("upload"), "Drop spreadsheets here, or choose files");
-  mount(h("div", { class: "page-head" }, title, importButton, box), picker,
+  mount(brand("page-brand"), h("div", { class: "page-head" }, title, importButton, box), picker,
     reviewBanner(reviewDeck(studied)), legend(), list, dropArea);
 }
 

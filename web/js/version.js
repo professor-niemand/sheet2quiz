@@ -6,5 +6,5 @@
  *
  * Exports: APP_VERSION, CODE_URL
  */
-export const APP_VERSION = "0.7.0";
+export const APP_VERSION = "0.8.0";
 export const CODE_URL = "https://github.com/professor-niemand/sheet2quiz";

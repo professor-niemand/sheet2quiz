@@ -26,8 +26,9 @@ const REPLACES = {
   setup: ["quiz"],
   quiz: ["results"],
   results: ["quiz", "setup"],
-  progress: ["progress", "settings"],
-  settings: ["progress", "settings"],
+  progress: ["progress", "settings", "help"],
+  settings: ["progress", "settings", "help"],
+  help: ["progress", "settings", "help"],
 };
 
 let entries = [{ name: "home", args: [], scroll: 0 }]; // one per depth: what to draw there
