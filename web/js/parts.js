@@ -1,10 +1,11 @@
 /**
  * parts.js: small pieces of screen that more than one view shows.
  *
- * Depends on: ui.js, icons.js. Exports: brand, stateBar, legend, missedCard
+ * Depends on: ui.js, icons.js, engine.js. Exports: brand, stateBar, legend, missedCard
  */
 import { h } from "./ui.js";
 import { icon } from "./icons.js";
+import { columnsToShow, wrongColumns } from "./engine.js";
 
 /** The logo with the app's name. The picture is decorative: the name next to it says the same. */
 export const brand = (extra = "") => h("p", { class: `brand ${extra}`.trim() },
@@ -36,11 +37,12 @@ export const legend = () => h("p", { class: "legend" },
 /**
  * One missed card, as a list item: the question, what was picked, the right answer, then the
  * other chosen columns. opts: { qCol, aCol, showCols }. `picked` is "" when it was never saved.
- * `source` is the library name, given when a list mixes libraries.
+ * `source` is the library name, given when a list mixes libraries. Wrong columns are left out
+ * here too, because `showCols` can come from a quiz that was started in 0.8.0.
  */
 export function missedCard(lib, { qCol, aCol, showCols }, rowIdx, picked, source) {
   const row = lib.rows[rowIdx];
-  const extra = (showCols ?? lib.headers.map((_, c) => c)).filter((c) => c !== qCol && c !== aCol && row[c] !== "");
+  const extra = columnsToShow(lib.headers.length, showCols, qCol, aCol, wrongColumns(lib.headers)).filter((c) => c !== qCol && c !== aCol && row[c] !== "");
   /** A marked answer. Words and an icon, so right and wrong never depend on colour alone. */
   const mark = (className, iconName, label, text) => h("span", { class: `mark ${className}` }, icon(iconName, 14), h("span", {}, `${label}: ${text}`));
   return h("li", { class: "panel missed" },

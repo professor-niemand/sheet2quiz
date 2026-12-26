@@ -25,7 +25,7 @@ import { h, mount, setExit, toast } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, register, leaveCheck, onLeave } from "../router.js";
 import * as db from "../db.js";
-import { buildQuestion, isCorrect, questionSize, quizKey } from "../engine.js";
+import { buildQuestion, columnsToShow, wrongColumns, isCorrect, questionSize, quizKey } from "../engine.js";
 import { deckSessions } from "../stats.js";
 import { snapshot, readUnfinished, rebuildDeck } from "../resume.js";
 
@@ -49,7 +49,8 @@ function progress(total, current, answers) {
 /** The card shown after an answer: the answer first, then the other chosen columns. */
 function flashcard(lib, opts, rowIdx, ok) {
   const row = lib.rows[rowIdx];
-  const chosen = opts.showCols ?? lib.headers.map((_, c) => c); // default: every column
+  // Wrong columns are left out here too: a quiz started in 0.8.0 still lists them in showCols.
+  const chosen = columnsToShow(lib.headers.length, opts.showCols, opts.qCol, opts.aCol, wrongColumns(lib.headers));
   // The question is left out because it is on screen right above. So are empty cells.
   const cols = [opts.aCol, ...chosen.filter((c) => c !== opts.aCol && c !== opts.qCol)].filter((c) => row[c] !== "");
   return h("section", { class: "flashcard" },

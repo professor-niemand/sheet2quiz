@@ -11,7 +11,7 @@
 // review, Windows-1252 files and line breaks inside cells, and retries that are saved with
 // their answers but left out of the averages, the security rule (including a large XLSX file), the old
 // theme setting, "New version ready", the quiz screen (folded options, keys, a long question, continuing
-// after a refresh), whole words in the import preview, very long words at 320px, a few keyboard-only
+// after a refresh), cards with their own wrong answers, whole words in the import preview, very long words at 320px, a few keyboard-only
 // steps and the computer layout.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -407,8 +407,60 @@ try {
   await start().click();
   assert.equal(await page.locator(".option").count(), 0, "no quiz with a single option");
 
-  // Remove both libraries again so the counts below stay the same.
-  for (const name of ["phase-two", "one-answer"]) await removeLibrary(name);
+  // ----- Cards that bring their own wrong answers: used as options, shown nowhere else -----
+  await studyCsv("own-wrong", "question,answer,Wrong 1,wrong 2,wrong 3,explanation\n"
+    + "Increase £80 by 15%,£92,£12,£95,£68,15% of £80 is £12. £80 + £12 = £92.\n");
+  const texts = (selector) => page.locator(selector).allTextContents();
+  const ordinary = ["question", "answer", "explanation"];
+  /** The setup screen offers only the ordinary columns, and has guessed the first two. */
+  const checkOwnSetup = async () => {
+    for (const id of ["#qCol", "#aCol"]) assert.deepEqual(await texts(`${id} option`), ordinary);
+    assert.deepEqual([await page.locator("#qCol").inputValue(), await page.locator("#aCol").inputValue()], ["0", "1"]);
+    assert.deepEqual(await texts(".show-cols .chip"), ordinary);
+    assert.equal(await columnsSummary(), "All 3 columns");
+    assert.equal(await page.locator(".filter").count(), 0);
+  };
+  await checkOwnSetup();
+  assert.match(await available(), /^All 1$/, "the only card can be asked");
+  await btn("Add a filter").click();
+  assert.deepEqual(await texts(".filter-col option"), ordinary);
+  await btn(/^Remove the filter on/).click();
+
+  // Choices saved by 0.8.0 can point at the wrong columns.
+  await page.evaluate(async () => {
+    const lib = (await (await import("/js/db.js")).listLibraries()).find((l) => l.name === "own-wrong");
+    localStorage.setItem("last:" + lib.id, JSON.stringify({ qCol: 0, aCol: 2, set: "all", count: 10, filters: [{ col: 3, values: ["£95"] }], show: [0, 1, 2, 3, 4, 5] }));
+  });
+  await goHome();
+  await study(row("own-wrong"));
+  await checkOwnSetup();
+
+  await start().click();
+  await page.waitForSelector(".option");
+  // An unfinished quiz of 0.8.0 lists every column.
+  await page.evaluate(() => {
+    const quiz = JSON.parse(localStorage.getItem("sheet2quiz-unfinished"));
+    quiz.parts[0].opts.showCols = [0, 1, 2, 3, 4, 5];
+    localStorage.setItem("sheet2quiz-unfinished", JSON.stringify(quiz));
+  });
+  await page.reload();
+  await btn("Continue").click();
+  await page.waitForSelector(".option");
+  assert.deepEqual((await texts(".option .text")).sort(), ["£12", "£68", "£92", "£95"]);
+  await page.locator(".option", { hasText: "£95" }).click();
+  assert.deepEqual(await texts(".flashcard dt"), ["answer", "explanation"], "no wrong columns on the card");
+  await page.locator("#nextBtn").click();
+  await page.waitForSelector(".score");
+  const missedText = async () => (await page.locator(".missed").innerText());
+  assert.match(await missedText(), /Your pick: £95[\s\S]*explanation: 15%/);
+  assert.doesNotMatch(await missedText(), /wrong \d/i, "no wrong columns in missed cards");
+  await pastQuizzes();
+  await page.locator("button.session").first().click();
+  await page.waitForSelector(".missed");
+  assert.doesNotMatch(await missedText(), /wrong \d/i, "no wrong columns in past quizzes");
+
+  // Remove these libraries again so the counts below stay the same.
+  for (const name of ["phase-two", "one-answer", "own-wrong"]) await removeLibrary(name);
 
   // ----- Restore: a bad file changes nothing, also when only its second library is bad -----
   const restore = (text) => page.setInputFiles("input[type=file][accept='.json']", { name: "backup.json", mimeType: "application/json", buffer: Buffer.from(text) });

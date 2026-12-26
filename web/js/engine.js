@@ -8,10 +8,11 @@
  * Vocabulary used across the project:
  *   library  = { id, name, headers: string[], rows: string[][], createdAt }
  *              one imported spreadsheet. rows[r][c] is the cell in row r, column c.
+ *   wrong column = an optional column headed "wrong 1", "wrong 2"...: a card's own wrong answers.
  *   card     = one row of a library (referred to by its row index, "rowIdx").
  *   qCol/aCol = the column indexes chosen as question and answer.
  *
- * Exports: norm, key, shuffle, normalizeTable, guessColumns, guessedByName, questionCount,
+ * Exports: norm, key, shuffle, normalizeTable, wrongColumns, guessColumns, guessedByName, questionCount,
  *          savedCount, questionsToAsk, columnValues, filterValues, valueLabel, findCards, selectCards, buildQuestion, columnsToShow,
  *          isCorrect, summarise, questionSize, quizKey
  */
@@ -96,6 +97,34 @@ function tableWarnings(head, body, headers, rows) {
   ].filter(Boolean);
 }
 
+// ---------- Columns with a card's own wrong answers ----------
+
+/**
+ * The indexes of the wrong columns: those whose whole heading is "wrong", a space and a number,
+ * in any letter case. They are optional, and only ever used as answer options. When no other
+ * column exists they are ordinary columns, because there would be nothing left to ask.
+ */
+export function wrongColumns(headers) {
+  const found = headers.flatMap((heading, i) => (/^wrong [0-9]+$/i.test(norm(heading)) ? [i] : []));
+  return found.length < headers.length ? found : [];
+}
+
+/**
+ * The wrong columns that fit the answer column `aCol`. They were written for the answer that
+ * guessColumns() finds; for any other column (question and answer swapped) there are none.
+ */
+const wrongColumnsFor = (headers, aCol) => (aCol === guessColumns(headers).aCol ? wrongColumns(headers) : []);
+
+/** A card's own usable wrong answers: not empty, not repeated, and not in `right` (a Set of answer keys). */
+function ownWrongAnswers(row, columns, right) {
+  const own = new Map(); // answer key -> text; the first spelling is kept
+  for (const c of columns) {
+    const k = key(row[c]);
+    if (k !== "" && !right.has(k) && !own.has(k)) own.set(k, norm(row[c]));
+  }
+  return [...own.values()];
+}
+
 // ---------- Setup defaults ----------
 
 // Common headings for the two sides of a flashcard, most likely first.
@@ -106,20 +135,24 @@ const ANSWER_NAMES = ["answer", "definition", "meaning", "back"];
  * Guess the question and answer columns from the headings. Returns { qCol, aCol }.
  * Only a whole heading counts, in any letter case ("Question number" is not a question).
  * A side without a known name keeps its default: first column for the question, second for
- * the answer. This only pre-fills the setup screen; no heading is ever required.
+ * the answer. Wrong columns are passed over, as if they were not there.
+ * This pre-fills the setup screen and says which answers the wrong columns belong to; no
+ * heading is ever required.
  */
 export function guessColumns(headers) {
-  const names = headers.map(key);
+  const hidden = wrongColumns(headers);
+  const columns = headers.map((_, i) => i).filter((i) => !hidden.includes(i));
+  const names = columns.map((i) => key(headers[i])); // from here on, positions in `columns`
   const find = (known) => known.map((name) => names.indexOf(name)).find((i) => i >= 0);
   const q = find(QUESTION_NAMES), a = find(ANSWER_NAMES);
   let qCol = q ?? 0;
-  let aCol = a ?? Math.min(1, headers.length - 1);
-  if (qCol === aCol && headers.length > 1) {
+  let aCol = a ?? Math.min(1, names.length - 1);
+  if (qCol === aCol && names.length > 1) {
     // One side was found where the other side's default is: move the side that was not found.
-    if (a === undefined) aCol = qCol + 1 < headers.length ? qCol + 1 : 0;
-    else qCol = aCol + 1 < headers.length ? aCol + 1 : 0;
+    if (a === undefined) aCol = qCol + 1 < names.length ? qCol + 1 : 0;
+    else qCol = aCol + 1 < names.length ? aCol + 1 : 0;
   }
-  return { qCol, aCol };
+  return { qCol: columns[qCol], aCol: columns[aCol] };
 }
 
 /** The typed number of questions as a whole number, or `lastValid` if it is empty or not 1 or more. */
@@ -208,7 +241,8 @@ function answersByQuestion(lib, qCol, aCol) {
  *    A filter with no values is ignored.
  *    Example: [{ col: 2, values: ["Europe", "Asia"] }, { col: 3, values: ["Spanish"] }]
  *    means "continent is Europe or Asia, AND language is Spanish".
- *  - cards without a single fair wrong option are skipped: a choice of one is not a question
+ *  - cards without a single fair wrong option, their own or from the answer column, are
+ *    skipped: a choice of one is not a question
  *  - cards with the same question and the same answer are used once (the first one that matches)
  * Returns { ids, complete, matching }: the row indexes, how many rows had both a question and
  * an answer, and how many of those passed the filters. The counts explain an empty result.
@@ -221,6 +255,7 @@ export function findCards(lib, opts) {
     .map((f) => ({ col: f.col, allowed: new Set(f.values.map(key)) }));
   const answers = answersByQuestion(lib, qCol, aCol);
   const answerCount = columnValues(lib, aCol).length;
+  const ownColumns = wrongColumnsFor(lib.headers, aCol);
   const asked = new Map(); // question key -> Set of answer keys already in `ids`
   const ids = [];
   let complete = 0, matching = 0;
@@ -231,8 +266,9 @@ export function findCards(lib, opts) {
     complete++;
     if (!active.every((f) => f.allowed.has(key(r[f.col])))) return;
     matching++;
-    // Every answer in the column is right for this question, so no wrong option exists.
-    if (answers.get(q).size >= answerCount) return;
+    // Every answer in the column is right for this question, so only the card itself can have a wrong option.
+    const right = answers.get(q);
+    if (right.size >= answerCount && !ownWrongAnswers(r, ownColumns, right).length) return;
     const used = asked.get(q);
     if (used?.has(a)) return;
     if (used) used.add(a);
@@ -255,7 +291,8 @@ export function selectCards(lib, opts, rng = Math.random) {
 
 /**
  * Build one multiple-choice question for the card at `rowIdx`.
- * Wrong options ("distractors") are other distinct values from the same answer column. A value
+ * Wrong options ("distractors") are the card's own wrong answers (a random pick when it has too
+ * many), then other distinct values from the same answer column to fill the gap. A value
  * that is a right answer to the same question text on any other row is never offered: the user
  * could pick it, be right, and be marked wrong. There may be fewer than `choices` options.
  * Returns { rowIdx, question, correct, options }.
@@ -267,20 +304,24 @@ export function buildQuestion(lib, rowIdx, opts, rng = Math.random) {
   const all = columnValues(lib, aCol);
   const right = answersByQuestion(lib, qCol, aCol).get(key(row[qCol])) ?? new Set([key(correct)]);
 
+  const own = shuffle(ownWrongAnswers(row, wrongColumnsFor(lib.headers, aCol), right), rng).slice(0, choices - 1);
+  const gap = choices - 1 - own.length;
+  const taken = new Set([...right, ...own.map(key)]); // may not be used to fill the gap
+
   // Big column: sample at random instead of shuffling every value for every question.
   // The Map keeps the picks unique.
   const picked = new Map();
   if (all.length > 50) {
-    for (let tries = 0; picked.size < choices - 1 && tries < 200; tries++) {
+    for (let tries = 0; picked.size < gap && tries < 200; tries++) {
       const v = all[Math.floor(rng() * all.length)];
-      if (!right.has(key(v))) picked.set(key(v), v);
+      if (!taken.has(key(v))) picked.set(key(v), v);
     }
   }
   // Small column, or a big one where nearly every value is a right answer so that sampling
   // did not find enough: shuffle all the wrong values and take what we need.
-  const distractors = picked.size === choices - 1 ? [...picked.values()]
-    : shuffle(all.filter((v) => !right.has(key(v))), rng).slice(0, choices - 1);
-  const options = shuffle([correct, ...distractors], rng);
+  const fill = picked.size === gap ? [...picked.values()]
+    : shuffle(all.filter((v) => !taken.has(key(v))), rng).slice(0, gap);
+  const options = shuffle([correct, ...own, ...fill], rng);
   return { rowIdx, question: norm(row[qCol]), correct, options };
 }
 
@@ -289,9 +330,11 @@ export function buildQuestion(lib, rowIdx, opts, rng = Math.random) {
  * `show` is the user's saved choice (array of column indexes), or null for "all".
  * The question and answer columns are always included, indexes outside the library
  * (for example from an older save) are ignored, and spreadsheet column order is kept.
+ * `hidden` columns (see wrongColumns) are left out even when `show` has them.
  */
-export function columnsToShow(nCols, show, qCol, aCol) {
+export function columnsToShow(nCols, show, qCol, aCol, hidden = []) {
   const set = new Set(Array.isArray(show) ? show : Array.from({ length: nCols }, (_, i) => i));
+  for (const c of hidden) set.delete(c);
   set.add(qCol);
   set.add(aCol);
   return [...set].filter((i) => Number.isInteger(i) && i >= 0 && i < nCols).sort((a, b) => a - b);

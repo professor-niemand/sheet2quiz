@@ -214,3 +214,24 @@ test("card states are counted for each value of the category, blanks included", 
     { value: "", known: 0, review: 0, unasked: 1 },
   ]);
 });
+
+// ---------- Cards that bring their own wrong answers (0.8.1) ----------
+
+const sums = { id: "lib3", name: "Sums", createdAt: 1, headers: ["Question", "Answer", "wrong 1", "Wrong 2", "Topic"],
+  rows: [["1+1", "2", "3", "11", "add"], ["2x3", "6", "5", "23", "times"]] };
+
+test("a saved question or answer that is a wrong column falls back to the guess", () => {
+  assert.deepEqual(studyColumns(sums.headers, { qCol: 0, aCol: 2 }), { qCol: 0, aCol: 1 });
+  assert.deepEqual(studyColumns(sums.headers, { qCol: 3, aCol: 4 }), { qCol: 0, aCol: 4 });
+  assert.deepEqual(studyColumns(sums.headers, { qCol: 1, aCol: 2 }), { qCol: 0, aCol: 1 }, "never one column twice");
+  assert.deepEqual(studyColumns(sums.headers, { qCol: 1, aCol: 0 }), { qCol: 1, aCol: 0 }, "a normal choice is kept");
+});
+
+test("the practice deck does not show wrong columns, even when they were saved", () => {
+  const states = { opts: { qCol: 0, aCol: 1 }, review: [0] };
+  for (const show of [undefined, [0, 1, 2, 3, 4]]) assert.deepEqual(reviewDeck([{ lib: sums, saved: { show }, states }])[0].opts.showCols, [0, 1, 4]);
+});
+
+test("a wrong column is never a category", () => {
+  assert.deepEqual(categoryColumns(sums), [0, 1, 4]);
+});

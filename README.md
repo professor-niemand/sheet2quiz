@@ -12,7 +12,7 @@ Open-source quizzes and flashcards built from your own spreadsheets. Works offli
 - Per quiz, choose which column is the **question** and which is the **answer**.
 - Optional **filters on one or several columns**: pick a column, tick the values to include, and add more filters for other columns. A card is used only if it matches every filter (for example Continent is Europe or Asia, and Language is Spanish). Blank cells can be ticked too, as "No <column>". The setup screen shows how many cards match.
 - Choose how many questions you want up front.
-- Multiple choice: wrong options are drawn from other answers in the same column, but never one that is also right for the same question elsewhere in the sheet. Identical cards are asked once per quiz.
+- Multiple choice: wrong options are the card's own wrong answers if the sheet has them (see [Library format](#library-format)), otherwise other answers from the same column. An option is never one that is also right for the same question elsewhere in the sheet. Identical cards are asked once per quiz.
 - After each answer you see the card with the columns you chose (all by default), after right and wrong answers alike. Empty cells are left off the card. You pick the columns on the setup screen before each quiz; the choice is remembered per library and can be changed any time before you start. The question and answer columns are always shown. Right and wrong are marked with text as well as colour.
 - An **Exit** button in the top bar is always visible during a quiz. It leaves at once, with no question asked, and saves nothing. The Back button of your browser does the same; elsewhere it returns to the previous screen.
 - The library list shows for each library how many cards are **Known** (right last time), **To review** (wrong last time) or **Not asked yet**. The library used last comes first, and from 6 libraries there is a search box.
@@ -42,7 +42,14 @@ Country,Capital,Continent,Language,Fun fact
 France,Paris,Europe,French,The Eiffel Tower was built for the 1889 World's Fair
 ```
 
-Notes: For an XLSX file you choose the sheet; in a batch, a file that needs no check uses its first sheet. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Multiple choice needs at least 2 distinct values in the answer column; cards without a possible wrong option are skipped.
+Notes: For an XLSX file you choose the sheet; in a batch, a file that needs no check uses its first sheet. Rows missing the chosen question or answer are skipped. Legacy `.xls` is not supported (save as `.xlsx` or `.csv`). Cards without a possible wrong option, their own or another answer in the column, are skipped.
+
+Optional: columns headed `wrong 1`, `wrong 2`, `wrong 3` give a card its own wrong answers, used instead of random ones and shown nowhere else in a quiz. They are used only with the answer column the app picks by itself, so name it `Answer`, or make the question and the answer your first two columns.
+
+```csv
+question,answer,wrong 1,wrong 2,wrong 3,explanation
+Increase £80 by 15%,£92,£12,£95,£68,15% of £80 is £12. £80 + £12 = £92.
+```
 
 ## Size limits
 

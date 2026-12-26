@@ -20,7 +20,7 @@
  *          studyColumns, libraryStates, reviewDeck, deckOf, deckSessions, knownGain,
  *          missedCards, filterSummary, categoryColumns, categoryStates, keepHistory
  */
-import { key as cellKey, norm, findCards, guessColumns, columnsToShow, columnValues, valueLabel, summarise } from "./engine.js";
+import { key as cellKey, norm, findCards, guessColumns, columnsToShow, wrongColumns, columnValues, valueLabel, summarise } from "./engine.js";
 
 // ---------- Scores ----------
 
@@ -95,11 +95,17 @@ export function groupCards(lib, opts, ids, sessions) {
 
 // ---------- Studying a whole library ----------
 
-/** The question and answer columns of a library: the saved choice, otherwise the guess. */
+/**
+ * The question and answer columns of a library: the saved choice, otherwise the guess. A wrong
+ * column (see wrongColumns), which 0.8.0 could save, counts as no choice.
+ */
 export function studyColumns(headers, saved) {
-  const guess = guessColumns(headers);
-  const column = (value, other) => (Number.isInteger(value) && value >= 0 && value < headers.length ? value : other);
-  return { qCol: column(saved.qCol, guess.qCol), aCol: column(saved.aCol, guess.aCol) };
+  const guess = guessColumns(headers), hidden = wrongColumns(headers);
+  const column = (value, other) => (Number.isInteger(value) && value >= 0 && value < headers.length && !hidden.includes(value) ? value : other);
+  const qCol = column(saved.qCol, guess.qCol), aCol = column(saved.aCol, guess.aCol);
+  // Replacing one side can give the column the other side already uses. Then neither choice is kept.
+  const replaced = hidden.includes(saved.qCol) || hidden.includes(saved.aCol);
+  return replaced && qCol === aCol ? guess : { qCol, aCol };
 }
 
 /** { opts, known, review, unasked } of every card a library can ask. `saved` is its setup choices. */
@@ -117,7 +123,7 @@ export const deckOf = (lib, opts, ids) => ids.map((rowIdx) => ({ lib, opts, rowI
  * worked out for its bar (for a very large library that is not free).
  */
 export const reviewDeck = (studied) => studied.flatMap(({ lib, saved, states: { opts, review } }) => {
-  const showCols = columnsToShow(lib.headers.length, saved.show, opts.qCol, opts.aCol);
+  const showCols = columnsToShow(lib.headers.length, saved.show, opts.qCol, opts.aCol, wrongColumns(lib.headers));
   return deckOf(lib, { ...opts, showCols }, review);
 });
 
@@ -196,11 +202,15 @@ export function filterSummary(session, max = 3) {
 
 const MAX_CATEGORIES = 60; // more bars than this are too long to read
 
-/** The columns that can group cards: those with 2 to 60 different values. */
-export const categoryColumns = (lib) => lib.headers.map((_, c) => c).filter((c) => {
-  const n = columnValues(lib, c).length;
-  return n >= 2 && n <= MAX_CATEGORIES;
-});
+/** The columns that can group cards: those with 2 to 60 different values, except wrong columns. */
+export function categoryColumns(lib) {
+  const hidden = wrongColumns(lib.headers);
+  return lib.headers.map((_, c) => c).filter((c) => {
+    if (hidden.includes(c)) return false;
+    const n = columnValues(lib, c).length;
+    return n >= 2 && n <= MAX_CATEGORIES;
+  });
+}
 
 /**
  * Card states for each value of column `col`: [{ value, known, review, unasked }] with numbers,

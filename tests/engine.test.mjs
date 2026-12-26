@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { savedCount, questionsToAsk, guessedByName, normalizeTable, selectCards, buildQuestion, isCorrect, summarise, columnValues, columnsToShow,
-  findCards, filterValues, valueLabel, guessColumns, questionCount, questionSize, quizKey } from "../web/js/engine.js";
+  findCards, filterValues, valueLabel, guessColumns, questionCount, questionSize, quizKey, wrongColumns } from "../web/js/engine.js";
 
 const grid = [
   ["Country", "Capital", "Continent", ""],
@@ -282,4 +282,94 @@ test("quiz keys are ignored while typing and with Ctrl, Alt or Cmd", () => {
   assert.equal(quizKey({ key: "1", target: { isContentEditable: true } }, state), null);
   for (const mod of ["ctrlKey", "altKey", "metaKey"]) assert.equal(quizKey({ key: "1", [mod]: true }, state), null);
   assert.equal(quizKey({ key: "1", repeat: true }, state), null);
+});
+
+// ---------- Cards that bring their own wrong answers (0.8.1) ----------
+
+const OWN_HEAD = ["Question", "Answer", "Wrong 1", "wrong 2", "wrong 3", "Explanation"];
+/** A library with OWN_HEAD and these rows, plus four plain cards to draw random options from. */
+const ownLib = (...rows) => normalizeTable([OWN_HEAD, ...rows, ...["r1", "r2", "r3", "r4"].map((a, i) => [`plain ${i}`, a])]);
+const qa = { qCol: 0, aCol: 1 };
+/** Run `check` on the options of 50 random questions about the first card. */
+const fiftyTimes = (table, opts, check) => {
+  for (let i = 0; i < 50; i++) {
+    const { options } = buildQuestion(table, 0, opts);
+    assert.equal(new Set(options.map((o) => o.trim().toLowerCase())).size, options.length, "no option twice: " + options);
+    check(options);
+  }
+};
+
+test("wrongColumns: only a whole heading of wrong, a space and a number counts", () => {
+  assert.deepEqual(wrongColumns(["Q", "Wrong 1", "A", "wrong 12", " WRONG 3 "]), [1, 3, 4]);
+  assert.deepEqual(wrongColumns(["wrong", "wrong answer", "what went wrong 1", "wrong 1a", "wrong1", "wrong 1 (2)", "wrong -1"]), []);
+  assert.deepEqual(wrongColumns(["wrong 1", "wrong 2"]), [], "with no other column they are ordinary columns");
+});
+
+test("guessColumns never picks a wrong column", () => {
+  assert.deepEqual(guessColumns(["Frage", "wrong 1", "Antwort"]), { qCol: 0, aCol: 2 });
+  assert.deepEqual(guessColumns(["wrong 1", "wrong 2", "Frage", "Antwort"]), { qCol: 2, aCol: 3 });
+  assert.deepEqual(guessColumns(["Topic", "Term", "wrong 1", "Notes"]), { qCol: 1, aCol: 3 });
+  assert.deepEqual(guessColumns(["wrong 1", "Answer", "Clue"]), { qCol: 2, aCol: 1 });
+  assert.deepEqual(guessColumns(["wrong 1", "Only"]), { qCol: 1, aCol: 1 });
+});
+
+test("a card with three wrong answers shows exactly those and the right one", () => {
+  const t = ownLib(["Increase £80 by 15%", "£92", "£12", "£95", "£68", "15% of £80 is £12."]);
+  fiftyTimes(t, qa, (options) => assert.deepEqual(options.slice().sort(), ["£12", "£68", "£92", "£95"]));
+});
+
+test("a card with one wrong answer shows it plus two random ones, also in a big column", () => {
+  const big = normalizeTable([OWN_HEAD, ["q", "right", "own"], ...Array.from({ length: 80 }, (_, i) => [`q${i}`, i ? `a${i}` : "OWN"])]);
+  for (const t of [ownLib(["q", "right", "own"]), big]) fiftyTimes(t, qa, (options) => {
+    assert.equal(options.length, 4);
+    assert.ok(options.includes("right") && options.includes("own"));
+  });
+});
+
+test("with more than three wrong answers, three are picked at random", () => {
+  const own = ["w1", "w2", "w3", "w4", "w5"];
+  const t = normalizeTable([["Q", "A", ...own.map((_, i) => `wrong ${i + 1}`)], ["q", "right", ...own], ["p", "other"]]);
+  fiftyTimes(t, qa, (options) => {
+    assert.equal(options.length, 4);
+    assert.ok(options.every((o) => o === "right" || own.includes(o)));
+  });
+  assert.equal(optionsSeen(t, 0, qa).size, 6, "every one gets its turn");
+});
+
+test("empty and repeated wrong answers, and those equal to a right one, are skipped", () => {
+  fiftyTimes(ownLib(["q", "Right", " rIGHT ", "own", " OWN"]), qa, (options) => {
+    assert.equal(options.length, 4);
+    assert.equal(options.filter((o) => isCorrect({ correct: "Right" }, o)).length, 1);
+    assert.ok(options.includes("own"));
+  });
+  // "Peru" is right for the same question on another row.
+  const spanish = ownLib(["Spanish", "Spain", "Peru", "France", ""], [" spanish", "peru"]);
+  fiftyTimes(spanish, qa, (options) => {
+    assert.ok(options.includes("France"));
+    assert.ok(!options.some((o) => o.toLowerCase() === "peru"), String(options));
+  });
+});
+
+test("with question and answer swapped, options come from the question column only", () => {
+  const t = ownLib(["q", "right", "w1", "w2", "w3"]);
+  fiftyTimes(t, { qCol: 1, aCol: 0 }, (options) => {
+    assert.equal(options.length, 4);
+    assert.ok(options.every((o) => o === "q" || o.startsWith("plain ")), String(options));
+  });
+});
+
+test("findCards asks a card that has a usable wrong answer, even the only one", () => {
+  const only = (...wrong) => normalizeTable([OWN_HEAD, ["q", "right", ...wrong]]);
+  assert.deepEqual(findCards(only("own"), qa).ids, [0]);
+  assert.deepEqual(buildQuestion(only("own"), 0, qa).options.sort(), ["own", "right"]);
+  assert.deepEqual(findCards(only("", " RIGHT"), qa).ids, [], "none of its own is usable");
+  assert.deepEqual(findCards(only("own"), { qCol: 1, aCol: 0 }).ids, [], "swapped: its own do not count");
+});
+
+test("columnsToShow leaves out hidden columns, also from a list saved by 0.8.0", () => {
+  const hidden = wrongColumns(OWN_HEAD);
+  assert.deepEqual(columnsToShow(6, null, 0, 1, hidden), [0, 1, 5]);
+  assert.deepEqual(columnsToShow(6, undefined, 0, 1, hidden), [0, 1, 5], "an unfinished quiz without a list");
+  assert.deepEqual(columnsToShow(6, [0, 1, 2, 3, 4, 5], 0, 1, hidden), [0, 1, 5]);
+  assert.deepEqual(columnsToShow(6, [], 0, 2, hidden), [0, 2], "an old quiz that asked for a wrong column still shows its answer");
 });

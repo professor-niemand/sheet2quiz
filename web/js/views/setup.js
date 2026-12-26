@@ -15,6 +15,9 @@
  *
  * The first time, the question and answer columns are a guess from the headings.
  *
+ * Columns headed "wrong 1", "wrong 2"... hold a card's own wrong answers (see wrongColumns() in
+ * engine.js). They are not offered or counted anywhere on this screen.
+ *
  * Every choice is remembered per library (db.js, saveChoices) and is
  * pre-filled next time, but can be changed before every quiz. It cannot change mid-quiz.
  *
@@ -27,13 +30,19 @@ import { h, mount, toast, plural } from "../ui.js";
 import { icon } from "../icons.js";
 import { go, back, refresh, leaveCheck, register } from "../router.js";
 import * as db from "../db.js";
-import { findCards, selectCards, columnValues, filterValues, valueLabel, guessColumns, guessedByName, questionCount, savedCount, questionsToAsk, columnsToShow } from "../engine.js";
-import { groupCards, deckOf } from "../stats.js";
+import { findCards, selectCards, columnValues, filterValues, valueLabel, wrongColumns, guessedByName, questionCount, savedCount, questionsToAsk, columnsToShow } from "../engine.js";
+import { groupCards, studyColumns, deckOf } from "../stats.js";
 
 const DEFAULT_COUNT = 10;     // number of questions until the user chooses another
 const COUNT_CHOICES = [5, 10, 20];
 const CARD_SETS = [["all", "All"], ["review", "To review"], ["unasked", "Not asked"]];
 const MAX_FILTER_VALUES = 60; // a filter column with more distinct values is too long to tick through
+
+/** The columns that can be chosen: all except the wrong columns. */
+const ordinaryColumns = (lib) => {
+  const hidden = wrongColumns(lib.headers);
+  return lib.headers.map((_, c) => c).filter((c) => !hidden.includes(c));
+};
 
 /** A labelled <select>. `options` is [[value, text], ...]; `value` is the pre-selected one. */
 function selectField(id, label, options, value, onchange) {
@@ -60,14 +69,16 @@ function makeFilter(lib, col, pickedValues) {
 
 /**
  * Rebuild the saved filters. Also reads the single-filter format of earlier versions
- * ({ filterCol }) so nobody loses their saved setup. Invalid or repeated columns are dropped.
+ * ({ filterCol }) so nobody loses their saved setup. Invalid, repeated and
+ * wrong columns are dropped.
  */
 function restoreFilters(lib, last) {
   const saved = Array.isArray(last.filters) ? last.filters : (Number.isInteger(last.filterCol) ? [{ col: last.filterCol }] : []);
+  const columns = ordinaryColumns(lib);
   const used = new Set();
   const out = [];
   for (const f of saved) {
-    if (Number.isInteger(f.col) && f.col >= 0 && f.col < lib.headers.length && !used.has(f.col)) {
+    if (columns.includes(f.col) && !used.has(f.col)) {
       used.add(f.col);
       out.push(makeFilter(lib, f.col, f.values));
     }
@@ -77,11 +88,11 @@ function restoreFilters(lib, last) {
 
 /** Why these settings leave nothing to ask, in words for the user. `found` comes from findCards(). */
 function whyNothing(lib, qCol, aCol, found) {
-  if (lib.headers.length < 2) return "This library has only one column. A quiz needs two: one for the question and one for the answer.";
+  if (ordinaryColumns(lib).length < 2) return "This library has only one column. A quiz needs two: one for the question and one for the answer.";
   if (qCol === aCol) return "Choose two different columns for the question and the answer.";
   if (!found.complete) return "No cards to ask. No row has both a question and an answer in these columns.";
   if (!found.matching) return "No cards match. Every filter must match.";
-  return `${plural(found.matching, "card")} found, but there is no wrong answer to offer: every answer in "${lib.headers[aCol]}" is right for the same question. Choose another question or answer column.`;
+  return `${plural(found.matching, "card")} found, but there is no wrong answer to offer: every answer in "${lib.headers[aCol]}" is right for the same question. Choose another question or answer column, or add your own wrong answers (see Help).`;
 }
 
 /** Ask for confirmation, then delete a library with its history and go home. */
@@ -142,10 +153,11 @@ async function setup(lib) {
   try { sessions = await db.listSessions(lib.id); } catch (err) { toast(err.message); }
   if (left()) return;
 
-  const nCols = lib.headers.length;
-  const colOpts = lib.headers.map((t, i) => [i, t]);
+  const ordinary = ordinaryColumns(lib);
+  const nCols = ordinary.length;
+  const colOpts = ordinary.map((c) => [c, lib.headers[c]]);
   const last = db.loadChoices(lib.id);
-  const guess = guessColumns(lib.headers); // used only where nothing was saved
+  const first = studyColumns(lib.headers, last); // the saved columns, or the guess
 
   // What the user has chosen so far.
   let set = CARD_SETS.some(([value]) => value === last.set) ? last.set : "all";
@@ -162,8 +174,8 @@ async function setup(lib) {
 
   // ----- What to ask -----
   const columnsChanged = () => { renderShow(); update(); };
-  const qField = selectField("qCol", "Question", colOpts, last.qCol ?? guess.qCol, columnsChanged);
-  const aField = selectField("aCol", "Answer", colOpts, last.aCol ?? guess.aCol, columnsChanged);
+  const qField = selectField("qCol", "Question", colOpts, first.qCol, columnsChanged);
+  const aField = selectField("aCol", "Answer", colOpts, first.aCol, columnsChanged);
   const qSelect = qField.querySelector("select"), aSelect = aField.querySelector("select");
   const columns = () => ({ qCol: Number(qSelect.value), aCol: Number(aSelect.value) });
   const guessed = last.qCol === undefined && guessedByName(lib.headers);
@@ -233,7 +245,7 @@ async function setup(lib) {
   const suggestColumn = () => {
     const used = new Set(filters.map((f) => f.col));
     const { qCol, aCol } = columns();
-    const free = lib.headers.map((_, c) => c).filter((c) => !used.has(c));
+    const free = ordinary.filter((c) => !used.has(c));
     const good = free.filter((c) => c !== qCol && c !== aCol && columnValues(lib, c).length >= 2 && columnValues(lib, c).length <= MAX_FILTER_VALUES);
     return (good[0] ?? free[0]);
   };
@@ -256,7 +268,7 @@ async function setup(lib) {
       // Column chooser. Columns used by another filter are disabled so each column appears once.
       const colSelect = h("select", { class: "filter-col", "aria-label": `Filter ${i + 1}: column`,
         onchange: (e) => { filters[i] = makeFilter(lib, Number(e.target.value)); renderFilters(); update(); } },
-        lib.headers.map((t, c) => h("option", { value: c, selected: c === f.col, disabled: used.has(c) && c !== f.col }, t)));
+        colOpts.map(([c, t]) => h("option", { value: c, selected: c === f.col, disabled: used.has(c) && c !== f.col }, t)));
       const removeBtn = h("button", { type: "button", class: "quiet remove-filter", "aria-label": `Remove the filter on ${lib.headers[f.col]}`,
         onclick: () => { filters.splice(i, 1); renderFilters(); update(); } }, "Remove");
       // Tick boxes for the column's values (or a message when there are too many).
@@ -275,12 +287,15 @@ async function setup(lib) {
   // ----- Shown after each answer -----
   // `shown` holds the ticked column indexes. The question and answer columns are always
   // shown and appear locked; the helper columnsToShow() in engine.js applies that rule.
-  const shown = new Set(Array.isArray(last.show) ? last.show.filter((i) => Number.isInteger(i) && i >= 0 && i < nCols) : lib.headers.map((_, i) => i));
+  const shown = new Set(Array.isArray(last.show) ? last.show.filter((c) => ordinary.includes(c)) : ordinary);
   const showSummary = h("span", { class: "hint" });
   const showBox = h("div", { class: "values show-cols" });
 
+  /** The columns the card will show, by the rule in engine.js. */
+  const cardColumns = () => columnsToShow(lib.headers.length, [...shown], columns().qCol, columns().aCol, wrongColumns(lib.headers));
+
   const updateSummary = () => {
-    const n = columnsToShow(nCols, [...shown], columns().qCol, columns().aCol).length;
+    const n = cardColumns().length;
     showSummary.textContent = n === nCols ? `All ${plural(nCols, "column")}` : `${n} of ${plural(nCols, "column")}`;
   };
 
@@ -288,7 +303,7 @@ async function setup(lib) {
   // only updates the summary, so keyboard focus stays on the box.
   const renderShow = () => {
     const forced = new Set(Object.values(columns()));
-    showBox.replaceChildren(...lib.headers.map((hd, i) => chip({ type: "checkbox", value: i, checked: forced.has(i) || shown.has(i), disabled: forced.has(i),
+    showBox.replaceChildren(...colOpts.map(([i, hd]) => chip({ type: "checkbox", value: i, checked: forced.has(i) || shown.has(i), disabled: forced.has(i),
       onchange: (e) => { if (e.target.checked) shown.add(i); else shown.delete(i); updateSummary(); } }, hd)));
     updateSummary();
   };
@@ -297,7 +312,7 @@ async function setup(lib) {
     h("h2", { id: "showTitle" }, "Shown after each answer"),
     h("p", { class: "hint" }, "Applies after right and wrong answers alike. Empty cells are left out. The question and answer columns are always shown."),
     h("div", { class: "row" },
-      h("button", { type: "button", onclick: () => { lib.headers.forEach((_, i) => shown.add(i)); renderShow(); } }, "All columns"),
+      h("button", { type: "button", onclick: () => { ordinary.forEach((c) => shown.add(c)); renderShow(); } }, "All columns"),
       h("button", { type: "button", onclick: () => { shown.clear(); renderShow(); } }, "Only question and answer")),
     showBox,
     h("div", { class: "row end" }, h("button", { type: "button", class: "primary", onclick: () => showDialog.close() }, "Done")));
@@ -318,7 +333,7 @@ async function setup(lib) {
       db.saveChoices(lib.id, { qCol, aCol, set, count: wanted, filters: active, show: [...shown] });
     } catch { toast("These choices could not be saved for next time."); } // the quiz itself still works
     // Cards to review were chosen for being wrong, so their score must not count in the average.
-    const opts = { qCol, aCol, filters: active, showCols: columnsToShow(nCols, [...shown], qCol, aCol) };
+    const opts = { qCol, aCol, filters: active, showCols: cardColumns() };
     go("quiz", deckOf(lib, opts, ids), set === "review" ? "review" : "quiz");
   };
 

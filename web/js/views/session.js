@@ -12,7 +12,7 @@ import { h, mount, toast, fmtDate, plural } from "../ui.js";
 import { icon } from "../icons.js";
 import { back, refresh, register, leaveCheck } from "../router.js";
 import * as db from "../db.js";
-import { columnsToShow, valueLabel } from "../engine.js";
+import { columnsToShow, wrongColumns, valueLabel } from "../engine.js";
 import { kindOf, missedCards } from "../stats.js";
 import { missedCard } from "../parts.js";
 
@@ -43,7 +43,7 @@ async function remove(session) {
 function missedList(lib, session) {
   const { opts, cards, gone } = missedCards(lib, session);
   if (!cards.length && !gone) return h("p", { class: "verdict ok" }, "No cards missed.");
-  const showCols = opts.qCol < 0 || opts.aCol < 0 ? [] : columnsToShow(lib.headers.length, db.loadChoices(lib.id).show, opts.qCol, opts.aCol);
+  const showCols = opts.qCol < 0 || opts.aCol < 0 ? [] : columnsToShow(lib.headers.length, db.loadChoices(lib.id).show, opts.qCol, opts.aCol, wrongColumns(lib.headers));
   return h("section", {},
     h("h2", { class: "section-title" }, `Missed (${plural(cards.length + gone, "card")})`),
     h("ul", { class: "plain" }, cards.map((c) => missedCard(lib, { ...opts, showCols }, c.rowIdx, c.picked))),

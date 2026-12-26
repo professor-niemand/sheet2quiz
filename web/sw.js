@@ -13,7 +13,7 @@
  * seeing the old version. Our old caches are deleted automatically on activate.
  * Other apps on the same address share the cache storage, so only touch names starting with PREFIX.
  */
-const VERSION = "v18";
+const VERSION = "v19";
 const PREFIX = "sheet2quiz-";
 const CACHE = PREFIX + VERSION;
 const FILES = [
